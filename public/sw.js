@@ -1,4 +1,4 @@
-const CACHE_NAME = 'maxxsched-v2';
+const CACHE_NAME = 'maxxsched-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
