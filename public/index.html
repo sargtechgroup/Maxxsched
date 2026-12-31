@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BoxSched — Spreadsheet Gantt & Job Box Schedule</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-icon">BS</div>
+          <div>
+            <h1 id="company-name">BoxSched Dispatch</h1>
+            <span id="sync-status" class="sync-pill">Synced</span>
+          </div>
+        </div>
+        <div class="kpi-strip" id="kpi-strip">
+          <div class="kpi-item"><strong id="kpi-boxes">0/50</strong><span>Active Boxes</span></div>
+          <div class="kpi-item"><strong id="kpi-foremen">0</strong><span>Foremen Out</span></div>
+          <div class="kpi-item"><strong id="kpi-techs">0</strong><span>Techs Out</span></div>
+          <div class="kpi-item"><strong id="kpi-equip">0</strong><span>Equipment Out</span></div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="guest-banner" class="guest-badge hidden">
+          <span class="dot"></span> Guest Viewer (Read-Only)
+        </div>
+        <button id="btn-mode-toggle" class="btn btn-outline" title="Switch between Admin Edit and Guest Viewer">
+          👁 Guest View
+        </button>
+        <button id="btn-share-guest" class="btn btn-outline" title="Share read-only Guest Viewer link">
+          🔗 Guest Link
+        </button>
+        <button id="btn-add-box" class="btn btn-primary admin-only">
+          + Add Box
+        </button>
+        <button id="btn-manage-resources" class="btn btn-secondary admin-only">
+          ⚙ Crew & Equip
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Resource Dock (Draggable Pool) -->
+      <aside id="resource-dock" class="resource-dock">
+        <div class="dock-header">
+          <div class="dock-tabs">
+            <button class="dock-tab active" data-tab="crew">All Crew <span id="count-crew" class="tab-count">0</span></button>
+            <button class="dock-tab" data-tab="foreman">Foremen <span id="count-foreman" class="tab-count">0</span></button>
+            <button class="dock-tab" data-tab="technician">Techs <span id="count-technician" class="tab-count">0</span></button>
+            <button class="dock-tab" data-tab="equipment">Equip <span id="count-equipment" class="tab-count">0</span></button>
+          </div>
+          <div class="dock-controls">
+            <input type="text" id="dock-search" class="input-sm" placeholder="Filter pool..." />
+            <label class="checkbox-inline">
+              <input type="checkbox" id="dock-available-only" />
+              <span>Free only</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dock-hint admin-only">
+          Drag & drop onto any box row (or check multiple equip) →
+        </div>
+
+        <!-- Equipment Group Sub-Tabs (visible when Equip tab is active) -->
+        <div id="dock-group-tabs" class="dock-group-tabs hidden"></div>
+
+        <!-- Multi-Select Equipment Action Bar -->
+        <div id="dock-multi-bar" class="dock-multi-bar hidden admin-only">
+          <div class="dock-multi-top">
+            <strong id="dock-multi-count">0 selected</strong>
+            <div class="dock-multi-links">
+              <button type="button" id="btn-multi-select-all" class="link-btn">Select all</button>
+              <button type="button" id="btn-multi-clear" class="link-btn">Clear</button>
+            </div>
+          </div>
+          <select id="multi-target-box" class="input-sm">
+            <option value="">Select Job Box...</option>
+          </select>
+          <select id="multi-target-person" class="input-sm">
+            <option value="">Assign to Person (optional)</option>
+          </select>
+          <div class="dock-multi-actions">
+            <button type="button" id="btn-multi-assign-job" class="btn btn-primary btn-xs" style="flex:1;justify-content:center;">Assign to Job</button>
+            <button type="button" id="btn-multi-make-group" class="btn btn-secondary btn-xs" title="Save selected items as a reusable Equipment Group">📦 Group</button>
+          </div>
+          <div class="dock-multi-tip">Tip: Shift+click to select a range, or drag any checked item onto a job row!</div>
+        </div>
+
+        <div id="dock-list" class="dock-list"></div>
+
+        <div class="dock-footer admin-only">
+          <button id="btn-quick-add-resource" class="btn btn-secondary btn-full">+ Add to Pool</button>
+        </div>
+      </aside>
+
+      <!-- Main Schedule Area -->
+      <main class="board-area">
+        <div class="board-toolbar">
+          <div class="toolbar-left">
+            <div class="view-switcher" role="tablist">
+              <button class="view-btn active" data-view="gantt">📊 Spreadsheet + Gantt</button>
+              <button class="view-btn" data-view="calendar">📅 Calendar</button>
+              <button class="view-btn admin-only" data-view="jv">🔒 JV Tracker (Admin)</button>
+            </div>
+            <input type="text" id="board-search" class="input-search" placeholder="Search 50+ boxes (box #, job, client, crew, equip)..." />
+            <div class="status-pills" id="status-pills">
+              <button class="pill active" data-status="all">All</button>
+              <button class="pill" data-status="scheduled">Scheduled</button>
+              <button class="pill" data-status="active">Active</button>
+              <button class="pill" data-status="pending">Pending</button>
+              <button class="pill" data-status="open">Open</button>
+              <button class="pill" data-status="hold">On Hold</button>
+              <button class="pill" data-status="completed">Done</button>
+            </div>
+          </div>
+
+          <div class="toolbar-right">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="hide-empty-boxes" />
+              <span>Hide empty</span>
+            </label>
+            <div class="date-nav">
+              <button id="btn-date-prev" class="btn btn-outline btn-xs" title="Previous">◀</button>
+              <button id="btn-date-today" class="btn btn-outline btn-xs">Today</button>
+              <button id="btn-date-next" class="btn btn-outline btn-xs" title="Next">▶</button>
+              <span id="date-range-label" class="date-range-label"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Spreadsheet + Gantt View -->
+        <div id="gantt-wrapper" class="gantt-wrapper"></div>
+
+        <!-- Calendar View -->
+        <div id="calendar-wrapper" class="calendar-wrapper hidden"></div>
+
+        <!-- Private Admin-Only JV Tracker View -->
+        <div id="jv-wrapper" class="jv-wrapper hidden admin-only"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Printable SOW Container (Only visible when printing) -->
+  <div id="print-sow-container" class="print-only"></div>
+
+  <!-- MODAL: Edit Job Box -->
+  <div id="modal-box" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="modal-box-title">Edit Box #1</h2>
+        <button class="modal-close" data-close="modal-box">&times;</button>
+      </div>
+      <form id="form-box" class="modal-body">
+        <input type="hidden" id="box-id" />
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Box Number</label>
+            <input type="number" id="box-number" min="1" required />
+          </div>
+          <div class="form-group">
+            <label>Job Code / PO #</label>
+            <input type="text" id="box-code" placeholder="e.g. JOB-1042" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Job Title / Project Name</label>
+          <input type="text" id="box-title" placeholder="e.g. Downtown Substation Panel Swap" />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Client / GC</label>
+            <input type="text" id="box-client" placeholder="Client name" />
+          </div>
+          <div class="form-group">
+            <label>Location / Site Address</label>
+            <input type="text" id="box-location" placeholder="Site location" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Status</label>
+            <select id="box-status">
+              <option value="open">Open (Available)</option>
+              <option value="pending">Pending (Dates TBD)</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="active">Active / In Progress</option>
+              <option value="hold">On Hold</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Priority</label>
+            <select id="box-priority">
+              <option value="normal">Normal</option>
+              <option value="high">High Priority</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Start Date</label>
+            <input type="date" id="box-start" />
+          </div>
+          <div class="form-group">
+            <label>End Date</label>
+            <input type="date" id="box-end" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="quick-assign-section">
+          <h4>Quick Assign (or Drag & Drop on Row)</h4>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label>+ Foreman</label>
+              <select id="quick-add-foreman"><option value="">Select foreman...</option></select>
+            </div>
+            <div class="form-group">
+              <label>+ Technician</label>
+              <select id="quick-add-tech"><option value="">Select tech...</option></select>
+            </div>
+            <div class="form-group">
+              <label>+ Equipment / Group</label>
+              <select id="quick-add-equip"><option value="">Select equipment...</option></select>
+            </div>
+          </div>
+          <div id="box-modal-assigned-preview" class="assigned-preview"></div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="footer-left">
+            <button type="button" id="btn-clear-box" class="btn btn-danger-outline">Clear Box</button>
+            <button type="button" id="btn-delete-box" class="btn btn-danger-outline">Delete Box</button>
+          </div>
+          <div class="footer-right">
+            <button type="button" class="btn btn-outline" data-close="modal-box">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Box</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SOW Creator & Equipment Required -->
+  <div id="modal-sow" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="sow-modal-heading">Scope of Work (SOW)</h2>
+          <p id="sow-modal-sub" class="modal-subtitle"></p>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" id="btn-print-sow" class="btn btn-outline">🖨 Print / PDF SOW</button>
+          <button class="modal-close" data-close="modal-sow">&times;</button>
+        </div>
+      </div>
+
+      <div class="modal-body sow-body">
+        <div class="sow-meta-strip" id="sow-meta-strip"></div>
+
+        <div class="sow-section">
+          <label class="section-label">Scope of Work Description</label>
+          <textarea id="sow-summary" rows="4" placeholder="Describe the job scope, site access, installation specs, and work sequence..."></textarea>
+        </div>
+
+        <div class="sow-section">
+          <div class="section-header-row">
+            <label class="section-label">Work Tasks & Deliverables</label>
+            <span id="sow-task-progress" class="badge-muted">0/0 done</span>
+          </div>
+          <div id="sow-deliverables-list" class="sow-list"></div>
+          <div class="inline-add-row admin-only">
+            <input type="text" id="sow-new-task" placeholder="Add an activity or deliverable..." />
+            <input type="date" id="sow-new-task-start" title="Activity Start Date (optional)" />
+            <input type="date" id="sow-new-task-end" title="Activity End Date (optional)" />
+            <button type="button" id="btn-sow-add-task" class="btn btn-secondary">Add Activity</button>
+          </div>
+        </div>
+
+        <div class="sow-section">
+          <div class="section-header-row">
+            <label class="section-label">Equipment Required for This Job</label>
+            <span id="sow-equip-status" class="badge-muted"></span>
+          </div>
+          <div id="sow-req-equip-list" class="req-equip-table"></div>
+          <div class="inline-add-row req-add-row admin-only">
+            <input type="text" id="sow-req-name" list="equipment-suggestions" placeholder="Equipment name (e.g. Scissor Lift 26ft)" />
+            <datalist id="equipment-suggestions"></datalist>
+            <input type="number" id="sow-req-qty" min="1" value="1" class="input-qty" title="Quantity" />
+            <input type="text" id="sow-req-notes" placeholder="Notes / specs (optional)" />
+            <button type="button" id="btn-sow-add-req" class="btn btn-secondary">+ Require</button>
+          </div>
+        </div>
+
+        <div class="sow-section">
+          <label class="section-label">Safety, Permits & Special Notes</label>
+          <textarea id="sow-safety" rows="2" placeholder="PPE requirements, LOTO, hot work permits, site contacts..."></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span id="sow-updated-at" class="text-muted"></span>
+        <div class="footer-right">
+          <button type="button" class="btn btn-outline" data-close="modal-sow">Close</button>
+          <button type="button" id="btn-save-sow" class="btn btn-primary admin-only">Save SOW</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Manage Staff & Equipment -->
+  <div id="modal-resources" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Manage Foremen, Technicians & Equipment</h2>
+        <button class="modal-close" data-close="modal-resources">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="res-tabs">
+          <button class="res-tab active" data-restab="staff">Foremen & Technicians</button>
+          <button class="res-tab" data-restab="equipment">Equipment Inventory</button>
+          <button class="res-tab" data-restab="groups">Equipment Groups (Kits)</button>
+        </div>
+
+        <div id="res-panel-staff" class="res-panel">
+          <form id="form-add-staff" class="inline-form">
+            <input type="text" id="new-staff-name" placeholder="Full Name" required />
+            <select id="new-staff-role">
+              <option value="foreman">Foreman</option>
+              <option value="technician">Technician</option>
+            </select>
+            <input type="text" id="new-staff-skills" placeholder="Trade / Skills" />
+            <input type="text" id="new-staff-phone" placeholder="Phone" />
+            <button type="submit" class="btn btn-primary">+ Add Person</button>
+            <button type="button" id="btn-toggle-bulk-staff" class="btn btn-outline">⚡ Bulk Add</button>
+          </form>
+
+          <div id="bulk-staff-panel" class="bulk-panel hidden">
+            <div class="bulk-header">
+              <strong>Bulk Paste Crew (one per line)</strong>
+              <span class="text-muted">Format: <code>Name</code> or <code>Name, foreman/technician, Skills, Phone</code></span>
+            </div>
+            <div class="inline-form" style="margin-bottom:6px;">
+              <select id="bulk-staff-default-role">
+                <option value="technician">Default role: Technician</option>
+                <option value="foreman">Default role: Foreman</option>
+              </select>
+              <input type="text" id="bulk-staff-default-skills" placeholder="Default skills (optional, e.g. Tracking)" />
+            </div>
+            <textarea id="bulk-staff-text" rows="4" placeholder="Paste names here, one per line...&#10;John Smith&#10;Jane Doe, foreman, Tracking, 555-0199"></textarea>
+            <div class="bulk-footer">
+              <span id="bulk-staff-preview" class="text-muted">0 people ready</span>
+              <button type="button" id="btn-run-bulk-staff" class="btn btn-primary">⚡ Add All People</button>
+            </div>
+          </div>
+
+          <div id="manage-staff-list" class="manage-list"></div>
+        </div>
+
+        <div id="res-panel-equipment" class="res-panel hidden">
+          <form id="form-add-equip" class="inline-form">
+            <input type="hidden" id="edit-equip-id" value="" />
+            <input type="text" id="new-equip-name" placeholder="Equipment Name" required />
+            <input type="text" id="new-equip-category" placeholder="Category (Truck, AGM, Pigging...)" />
+            <input type="text" id="new-equip-tag" placeholder="Asset Tag" />
+            <select id="new-equip-staff"><option value="">Assigned Person (optional)</option></select>
+            <select id="new-equip-group"><option value="">Group (optional)</option></select>
+            <button type="submit" id="btn-save-equip" class="btn btn-primary">+ Add Equipment</button>
+            <button type="button" id="btn-cancel-edit-equip" class="btn btn-outline hidden">Cancel</button>
+            <button type="button" id="btn-toggle-bulk-equip" class="btn btn-outline">⚡ Bulk Add (50+)</button>
+          </form>
+
+          <div id="edit-equip-groups-wrap" class="bulk-panel hidden" style="padding:8px 10px;">
+            <div class="group-picker-label" style="margin-bottom:4px;">Assign this equipment to group(s):</div>
+            <div id="edit-equip-groups-checks" class="group-equip-checkboxes"></div>
+          </div>
+
+          <div id="bulk-equip-panel" class="bulk-panel hidden">
+            <div class="bulk-mode-tabs">
+              <button type="button" class="bulk-mode-btn active" data-bulkmode="series">🔢 Auto-Number Series (e.g. 50 Boxes/Units)</button>
+              <button type="button" class="bulk-mode-btn" data-bulkmode="paste">📋 Paste List (from Excel / Lines)</button>
+            </div>
+
+            <!-- Mode 1: Auto-Number Series -->
+            <div id="bulk-equip-series" class="bulk-subpanel">
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label>Base Name</label>
+                  <input type="text" id="bulk-series-name" placeholder="e.g. AGM Box" />
+                </div>
+                <div class="form-group">
+                  <label>Category</label>
+                  <input type="text" id="bulk-series-category" placeholder="e.g. Tracking" />
+                </div>
+                <div class="form-group">
+                  <label>Tag Prefix</label>
+                  <input type="text" id="bulk-series-tag" placeholder="e.g. AGM-" />
+                </div>
+              </div>
+              <div class="form-grid-3" style="margin-top:6px;">
+                <div class="form-group">
+                  <label>How Many (Qty)</label>
+                  <input type="number" id="bulk-series-qty" min="1" max="500" value="50" />
+                </div>
+                <div class="form-group">
+                  <label>Start Number</label>
+                  <input type="number" id="bulk-series-start" min="1" value="1" />
+                </div>
+                <div class="form-group">
+                  <label>Auto-Group Name (optional)</label>
+                  <input type="text" id="bulk-series-group" placeholder="e.g. AGM Fleet" />
+                </div>
+              </div>
+              <div class="bulk-footer">
+                <span id="bulk-series-preview" class="text-muted">Will create 50 items: AGM Box #01 … AGM Box #50</span>
+                <button type="button" id="btn-run-bulk-series" class="btn btn-primary">⚡ Generate Items</button>
+              </div>
+            </div>
+
+            <!-- Mode 2: Paste List -->
+            <div id="bulk-equip-paste" class="bulk-subpanel hidden">
+              <div class="bulk-header">
+                <strong>Paste Equipment (one per line — works with Excel copy/paste!)</strong>
+                <span class="text-muted">Format: <code>Name</code> or <code>Name, Category, Tag</code> (comma or tab separated)</span>
+              </div>
+              <div class="form-grid-2" style="margin-bottom:6px;">
+                <input type="text" id="bulk-paste-category" placeholder="Default category (optional)" />
+                <input type="text" id="bulk-paste-group" placeholder="Put all into Group Name (optional)" />
+              </div>
+              <textarea id="bulk-paste-text" rows="4" placeholder="Paste up to 500 items here, one per line...&#10;AGM Box #01, Tracking, AGM-01&#10;AGM Box #02, Tracking, AGM-02"></textarea>
+              <div class="bulk-footer">
+                <span id="bulk-paste-preview" class="text-muted">0 items ready</span>
+                <button type="button" id="btn-run-bulk-paste" class="btn btn-primary">⚡ Import All Equipment</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:8px;">
+            <input type="text" id="manage-equip-search" class="input-sm" placeholder="Filter equipment inventory..." style="width:100%;" />
+          </div>
+          <div id="manage-equip-list" class="manage-list"></div>
+        </div>
+
+        <div id="res-panel-groups" class="res-panel hidden">
+          <form id="form-add-group" class="group-builder-form">
+            <input type="hidden" id="edit-group-id" value="" />
+            <div class="inline-form">
+              <input type="text" id="new-group-name" placeholder="Group / Kit Name (e.g. AGM Boxes, Trucks...)" required />
+              <input type="text" id="new-group-notes" placeholder="Notes (optional)" />
+              <button type="submit" id="btn-save-group" class="btn btn-primary">+ Create Group</button>
+              <button type="button" id="btn-cancel-edit-group" class="btn btn-outline hidden">Cancel</button>
+            </div>
+            <div class="group-picker-toolbar">
+              <span class="group-picker-label">Select equipment to include in this group:</span>
+              <div class="group-picker-controls">
+                <input type="text" id="group-equip-search" class="input-sm" placeholder="Filter equipment..." style="width:150px;" />
+                <button type="button" id="btn-group-check-all" class="link-btn">Select all</button>
+                <button type="button" id="btn-group-check-none" class="link-btn">Clear</button>
+              </div>
+            </div>
+            <div id="group-equip-checkboxes" class="group-equip-checkboxes"></div>
+          </form>
+          <div id="manage-groups-list" class="manage-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Guest Viewer Link & Settings -->
+  <div id="modal-share" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>Guest Viewer & Board Settings</h2>
+        <button class="modal-close" data-close="modal-share">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="share-card">
+          <h4>Read-Only Guest Viewer Link</h4>
+          <p class="text-muted">Share this link with foremen, technicians, or office staff so they can view the live schedule and SOWs without making edits.</p>
+          <div class="copy-row">
+            <input type="text" id="guest-url-input" readonly />
+            <button type="button" id="btn-copy-guest-url" class="btn btn-primary">Copy Link</button>
+          </div>
+          <div id="lan-urls-container" class="lan-urls"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="admin-only">
+          <h4>Board Settings</h4>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Company / Board Name</label>
+              <input type="text" id="setting-company-name" />
+            </div>
+            <div class="form-group">
+              <label>Admin Unlock PIN (from Guest View)</label>
+              <input type="text" id="setting-admin-pin" placeholder="1234" />
+            </div>
+          </div>
+          <button type="button" id="btn-save-settings" class="btn btn-secondary" style="margin-top:8px;">Save Settings</button>
+
+          <div class="divider"></div>
+          <h4>Backup & Data</h4>
+          <div class="backup-actions">
+            <button type="button" id="btn-export-json" class="btn btn-outline">⬇ Export Backup JSON</button>
+            <label class="btn btn-outline file-btn">
+              ⬆ Import Backup JSON
+              <input type="file" id="input-import-json" accept=".json" hidden />
+            </label>
+            <button type="button" id="btn-reset-demo" class="btn btn-danger-outline">Reset to Excel Data</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Admin PIN Unlock -->
+  <div id="modal-pin" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Unlock Admin Edit Mode</h2>
+        <button class="modal-close" data-close="modal-pin">&times;</button>
+      </div>
+      <form id="form-pin" class="modal-body">
+        <p class="text-muted">Enter the Admin PIN to switch out of Guest Viewer mode. (Default: <code>1234</code>)</p>
+        <div class="form-group">
+          <input type="password" id="pin-input" placeholder="Enter PIN" autocomplete="off" required />
+        </div>
+        <div id="pin-error" class="error-text hidden">Incorrect PIN. Try again.</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-pin">Cancel</button>
+          <button type="submit" class="btn btn-primary">Unlock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

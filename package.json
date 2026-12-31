@@ -1,0 +1,9 @@
+{
+  "name": "boxsched",
+  "version": "1.0.0",
+  "description": "Box-based Job Scheduler for Foremen, Technicians, Equipment, and SOWs with Guest Viewer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
