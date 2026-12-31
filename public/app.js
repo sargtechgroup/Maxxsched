@@ -8,8 +8,10 @@
   // Everyone starts in Read-Only Viewer mode unless signed in as Admin
   let isGuestMode = !jvToken;
   let pendingLoginView = null;
-  let activeJvSheet = 'awarded'; // 'awarded' | 'estimated'
+  let activeJvSheet = 'awarded'; // 'awarded' | 'estimated' | 'archived'
   let jvStatusFilter = 'all';
+  let jvSortCol = '';
+  let jvSortDir = 1;
   let jvSaveTimer = null;
   let activeDockTab = 'crew';
   const openEquipFolderIds = new Set(); // Collapsible folder state for Equipment Groups
@@ -794,13 +796,19 @@
     }, 250);
   }
 
-  function renderJvTracker() {
-    if (isGuestMode || !jvData) return;
-    const wrap = $('#jv-wrapper');
+  function getVisibleJvRows() {
+    if (!jvData) return [];
     const q = ($('#board-search').value || '').trim().toLowerCase();
-    const rows = activeJvSheet === 'awarded' ? jvData.awarded : jvData.estimated;
+    let rows;
+    if (activeJvSheet === 'awarded') {
+      rows = jvData.awarded.filter((r) => !r.archived);
+    } else if (activeJvSheet === 'archived') {
+      rows = jvData.awarded.filter((r) => Boolean(r.archived));
+    } else {
+      rows = jvData.estimated;
+    }
 
-    const filtered = rows.filter((r) => {
+    let filtered = rows.filter((r) => {
       if (activeJvSheet === 'awarded' && jvStatusFilter !== 'all' && (r.status || 'Pending') !== jvStatusFilter) {
         return false;
       }
@@ -811,10 +819,63 @@
       return true;
     });
 
-    // Calculate totals across visible rows
-    let sumDays = 0, sumRev = 0, sumCost = 0, sumPigrun = 0, sumMaxx = 0;
+    if (jvSortCol) {
+      filtered = [...filtered].sort((a, b) => {
+        const ca = calcJvRow(a);
+        const cb = calcJvRow(b);
+        const getVal = (row, calc) => {
+          if (jvSortCol in calc) return calc[jvSortCol];
+          return row[jvSortCol] ?? '';
+        };
+        const va = getVal(a, ca);
+        const vb = getVal(b, cb);
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * jvSortDir;
+        return String(va).localeCompare(String(vb), undefined, { numeric: true }) * jvSortDir;
+      });
+    }
+    return filtered;
+  }
+
+  function updateJvTotalsLive() {
+    const filtered = getVisibleJvRows();
+    let sumAgms = 0, sumDays = 0, sumRev = 0, sumCost = 0, sumPigrun = 0, sumMaxx = 0;
     for (const r of filtered) {
       const c = calcJvRow(r);
+      sumAgms += Number(r.agmsRequired) || 0;
+      sumDays += c.totalAgmDays;
+      sumRev += c.potentialRev;
+      sumCost += c.trackingCost;
+      sumPigrun += c.pigrunSplit;
+      sumMaxx += c.maxxSplit;
+    }
+    const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    setTxt('#jv-tot-rows', String(filtered.length));
+    setTxt('#jv-tot-days', sumDays.toLocaleString());
+    setTxt('#jv-tot-rev', fmtMoney(sumRev));
+    setTxt('#jv-tot-cost', fmtMoney(sumCost));
+    setTxt('#jv-tot-pigrun', fmtMoney(sumPigrun));
+    setTxt('#jv-tot-maxx', fmtMoney(sumMaxx));
+
+    setTxt('#jv-foot-agms', sumAgms.toLocaleString());
+    setTxt('#jv-foot-days', sumDays.toLocaleString());
+    setTxt('#jv-foot-rev', fmtMoney(sumRev));
+    setTxt('#jv-foot-cost', fmtMoney(sumCost));
+    setTxt('#jv-foot-pigrun', fmtMoney(sumPigrun));
+    setTxt('#jv-foot-maxx', fmtMoney(sumMaxx));
+  }
+
+  function renderJvTracker() {
+    if (isGuestMode || !jvData) return;
+    const wrap = $('#jv-wrapper');
+    const activeAwardedCount = jvData.awarded.filter((r) => !r.archived).length;
+    const archivedCount = jvData.awarded.filter((r) => Boolean(r.archived)).length;
+    const paidReadyToArchive = jvData.awarded.filter((r) => !r.archived && r.status === 'Paid & Complete').length;
+    const filtered = getVisibleJvRows();
+
+    let sumAgms = 0, sumDays = 0, sumRev = 0, sumCost = 0, sumPigrun = 0, sumMaxx = 0;
+    for (const r of filtered) {
+      const c = calcJvRow(r);
+      sumAgms += Number(r.agmsRequired) || 0;
       sumDays += c.totalAgmDays;
       sumRev += c.potentialRev;
       sumCost += c.trackingCost;
@@ -822,15 +883,17 @@
       sumMaxx += c.maxxSplit;
     }
 
-    const statusOptions = ['Pending', 'On Going', 'Completed', 'Ready for Invoicing', 'Invoiced'];
+    const statusOptions = ['Pending', 'On Going', 'Completed', 'Ready for Invoicing', 'Invoiced', 'Paid & Complete'];
+    const sortArrow = (col) => jvSortCol === col ? (jvSortDir === 1 ? ' ▲' : ' ▼') : '';
 
     const topBarHtml = `
       <div class="jv-topbar">
         <div class="jv-topbar-left">
           <span class="jv-private-badge">${IC.lock} Private JV Tracker (${esc(jvUsername || 'admin')})</span>
           <div class="jv-subtabs">
-            <button type="button" class="jv-subtab ${activeJvSheet === 'awarded' ? 'active' : ''}" data-jv-sheet="awarded">JV Awarded Projects (${jvData.awarded.length})</button>
-            <button type="button" class="jv-subtab ${activeJvSheet === 'estimated' ? 'active' : ''}" data-jv-sheet="estimated">JV Estimated Projects (${jvData.estimated.length})</button>
+            <button type="button" class="jv-subtab ${activeJvSheet === 'awarded' ? 'active' : ''}" data-jv-sheet="awarded">JV Awarded (${activeAwardedCount})</button>
+            <button type="button" class="jv-subtab ${activeJvSheet === 'estimated' ? 'active' : ''}" data-jv-sheet="estimated">JV Estimated (${jvData.estimated.length})</button>
+            <button type="button" class="jv-subtab ${activeJvSheet === 'archived' ? 'active' : ''}" data-jv-sheet="archived">Archived Paid (${archivedCount})</button>
           </div>
           ${activeJvSheet === 'awarded' ? `
             <select id="jv-status-filter" class="input-sm" style="width:155px;">
@@ -840,7 +903,8 @@
           ` : ''}
         </div>
         <div class="jv-topbar-right">
-          <button type="button" id="btn-jv-add-row" class="btn btn-primary btn-xs">+ Add Row</button>
+          ${activeJvSheet === 'awarded' && paidReadyToArchive > 0 ? `<button type="button" id="btn-jv-archive-paid" class="btn btn-secondary btn-xs">Archive All Paid (${paidReadyToArchive})</button>` : ''}
+          ${activeJvSheet !== 'archived' ? `<button type="button" id="btn-jv-add-row" class="btn btn-primary btn-xs">+ Add Row</button>` : ''}
           <button type="button" id="btn-jv-export-csv" class="btn btn-outline btn-xs">${IC.download} Export CSV</button>
           <button type="button" id="btn-jv-manage-users" class="btn btn-outline btn-xs">${IC.users} Accounts</button>
           <button type="button" id="btn-jv-logout" class="btn btn-danger-outline btn-xs">${IC.logout} Sign Out</button>
@@ -848,50 +912,53 @@
       </div>
 
       <div class="jv-totals-strip">
-        <div class="jv-kpi"><span>Showing Rows</span><strong>${filtered.length}</strong></div>
-        <div class="jv-kpi"><span>Total AGM Days</span><strong>${sumDays.toLocaleString()}</strong></div>
-        <div class="jv-kpi"><span>Potential JV Revenue</span><strong>${fmtMoney(sumRev)}</strong></div>
-        <div class="jv-kpi"><span>Pigrun Tracking Cost ($7/d)</span><strong>${fmtMoney(sumCost)}</strong></div>
-        <div class="jv-kpi highlight"><span>Pigrun JV Split</span><strong>${fmtMoney(sumPigrun)}</strong></div>
-        <div class="jv-kpi highlight"><span>Maxx JV Split</span><strong>${fmtMoney(sumMaxx)}</strong></div>
+        <div class="jv-kpi"><span>Showing Rows</span><strong id="jv-tot-rows">${filtered.length}</strong></div>
+        <div class="jv-kpi"><span>Total AGM Days</span><strong id="jv-tot-days">${sumDays.toLocaleString()}</strong></div>
+        <div class="jv-kpi"><span>${activeJvSheet === 'archived' ? 'Paid JV Revenue' : 'Potential JV Revenue'}</span><strong id="jv-tot-rev">${fmtMoney(sumRev)}</strong></div>
+        <div class="jv-kpi"><span>Pigrun Tracking Cost ($7/d)</span><strong id="jv-tot-cost">${fmtMoney(sumCost)}</strong></div>
+        <div class="jv-kpi highlight"><span>Pigrun JV Split</span><strong id="jv-tot-pigrun">${fmtMoney(sumPigrun)}</strong></div>
+        <div class="jv-kpi highlight"><span>Maxx JV Split</span><strong id="jv-tot-maxx">${fmtMoney(sumMaxx)}</strong></div>
       </div>
     `;
 
     let tableHtml = '';
-    if (activeJvSheet === 'awarded') {
+    if (activeJvSheet === 'awarded' || activeJvSheet === 'archived') {
+      const isArch = activeJvSheet === 'archived';
       tableHtml = `
         <table class="jv-table">
           <thead>
             <tr>
-              <th>Date Added</th>
-              <th>Client</th>
-              <th>Location</th>
+              <th class="jv-col-idx">#</th>
+              <th class="jv-col-client jv-sortable" data-jv-sort="client">Client${sortArrow('client')}</th>
+              <th class="jv-sortable" data-jv-sort="dateAdded">Date Added${sortArrow('dateAdded')}</th>
+              <th class="jv-sortable" data-jv-sort="location">Location${sortArrow('location')}</th>
               <th>Job Description</th>
-              <th>Maxx Job#</th>
-              <th>Start Date</th>
+              <th class="jv-sortable" data-jv-sort="maxxJobNo">Maxx Job#${sortArrow('maxxJobNo')}</th>
+              <th class="jv-sortable" data-jv-sort="startDate">Start Date${sortArrow('startDate')}</th>
               <th># AGMs</th>
               <th># Days</th>
-              <th>Total AGM Days</th>
+              <th class="jv-sortable" data-jv-sort="totalAgmDays">Total AGM Days${sortArrow('totalAgmDays')}</th>
               <th>Sell / Day ($)</th>
-              <th>Potential JV Rev</th>
+              <th class="jv-sortable" data-jv-sort="potentialRev">JV Revenue${sortArrow('potentialRev')}</th>
               <th>Pigrun Cost ($7)</th>
-              <th>Pigrun JV Split</th>
-              <th>Maxx JV Split</th>
-              <th>Status</th>
+              <th class="jv-sortable" data-jv-sort="pigrunSplit">Pigrun Split${sortArrow('pigrunSplit')}</th>
+              <th class="jv-sortable" data-jv-sort="maxxSplit">Maxx Split${sortArrow('maxxSplit')}</th>
+              <th class="jv-sortable" data-jv-sort="status">Status${sortArrow('status')}</th>
               <th class="jv-th-inv">PRS Invoice #</th>
-              <th class="jv-th-app">Sent For Approval</th>
+              <th class="jv-th-app">${isArch ? 'Paid Date' : 'Sent For Approval'}</th>
               <th class="jv-th-notes">NOTES</th>
-              <th></th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            ${filtered.map((r) => {
+            ${filtered.map((r, idx) => {
               const c = calcJvRow(r);
-              const rowCls = r.status === 'Completed' ? 'jv-row-completed' : r.status === 'Invoiced' ? 'jv-row-invoiced' : '';
+              const rowCls = r.status === 'Paid & Complete' ? 'jv-row-paid' : r.status === 'Completed' ? 'jv-row-completed' : r.status === 'Invoiced' ? 'jv-row-invoiced' : '';
               return `
                 <tr class="${rowCls}" data-jv-id="${esc(r.id)}">
+                  <td class="jv-col-idx">${idx + 1}</td>
+                  <td class="jv-col-client"><input class="jv-input jv-input-md" data-jv-field="client" value="${esc(r.client)}" /></td>
                   <td><input class="jv-input jv-input-sm" data-jv-field="dateAdded" value="${esc(r.dateAdded)}" /></td>
-                  <td><input class="jv-input jv-input-md" data-jv-field="client" value="${esc(r.client)}" /></td>
                   <td><input class="jv-input jv-input-md" data-jv-field="location" value="${esc(r.location)}" /></td>
                   <td><input class="jv-input jv-input-lg" data-jv-field="jobDescription" value="${esc(r.jobDescription)}" /></td>
                   <td><input class="jv-input jv-input-sm" data-jv-field="maxxJobNo" value="${esc(r.maxxJobNo)}" /></td>
@@ -910,13 +977,36 @@
                     </select>
                   </td>
                   <td><input class="jv-input jv-input-sm" data-jv-field="prsInvoiceNo" value="${esc(r.prsInvoiceNo)}" /></td>
-                  <td><input class="jv-input jv-input-sm" data-jv-field="sentForApproval" value="${esc(r.sentForApproval)}" /></td>
+                  <td><input class="jv-input jv-input-sm" data-jv-field="${isArch ? 'paidDate' : 'sentForApproval'}" value="${esc(isArch ? (r.paidDate || '') : (r.sentForApproval || ''))}" /></td>
                   <td><input class="jv-input jv-input-md" data-jv-field="notes" value="${esc(r.notes)}" /></td>
-                  <td><button type="button" class="btn btn-danger-outline btn-xs" data-jv-del="${esc(r.id)}" title="Delete row">&times;</button></td>
+                  <td>
+                    <div class="jv-row-actions">
+                      ${isArch
+                        ? `<button type="button" class="btn btn-outline btn-xs" data-jv-unarchive="${esc(r.id)}" title="Restore back to Active Awarded">Restore</button>`
+                        : `<button type="button" class="btn btn-secondary btn-xs" data-jv-archive="${esc(r.id)}" title="Mark Paid & Complete and move to Archive">Archive</button>
+                           <button type="button" class="btn btn-outline btn-xs" data-jv-dup="${esc(r.id)}" title="Duplicate row">Copy</button>`
+                      }
+                      <button type="button" class="btn btn-danger-outline btn-xs" data-jv-del="${esc(r.id)}" title="Delete row">&times;</button>
+                    </div>
+                  </td>
                 </tr>
               `;
             }).join('')}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="7">TOTAL (${filtered.length} jobs)</td>
+              <td id="jv-foot-agms">${sumAgms.toLocaleString()}</td>
+              <td></td>
+              <td id="jv-foot-days">${sumDays.toLocaleString()}</td>
+              <td></td>
+              <td id="jv-foot-rev">${fmtMoney(sumRev)}</td>
+              <td id="jv-foot-cost">${fmtMoney(sumCost)}</td>
+              <td id="jv-foot-pigrun">${fmtMoney(sumPigrun)}</td>
+              <td id="jv-foot-maxx">${fmtMoney(sumMaxx)}</td>
+              <td colspan="5"></td>
+            </tr>
+          </tfoot>
         </table>
       `;
     } else {
@@ -924,31 +1014,33 @@
         <table class="jv-table">
           <thead>
             <tr>
-              <th>Date Added</th>
-              <th>Client</th>
-              <th>Location</th>
+              <th class="jv-col-idx">#</th>
+              <th class="jv-col-client jv-sortable" data-jv-sort="client">Client${sortArrow('client')}</th>
+              <th class="jv-sortable" data-jv-sort="dateAdded">Date Added${sortArrow('dateAdded')}</th>
+              <th class="jv-sortable" data-jv-sort="location">Location${sortArrow('location')}</th>
               <th>Job Description</th>
               <th>Potential Start</th>
               <th># AGMs</th>
               <th># Days</th>
-              <th>Total AGM Days</th>
+              <th class="jv-sortable" data-jv-sort="totalAgmDays">Total AGM Days${sortArrow('totalAgmDays')}</th>
               <th>Sell / Day ($)</th>
-              <th>Potential JV Rev</th>
+              <th class="jv-sortable" data-jv-sort="potentialRev">Potential JV Rev${sortArrow('potentialRev')}</th>
               <th>Pigrun Cost ($7)</th>
-              <th>Pigrun JV Split</th>
-              <th>Maxx JV Split</th>
+              <th class="jv-sortable" data-jv-sort="pigrunSplit">Pigrun Split${sortArrow('pigrunSplit')}</th>
+              <th class="jv-sortable" data-jv-sort="maxxSplit">Maxx Split${sortArrow('maxxSplit')}</th>
               <th>Awarded (YES/NO)</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            ${filtered.map((r) => {
+            ${filtered.map((r, idx) => {
               const c = calcJvRow(r);
               const rowCls = (r.awarded || '').toUpperCase() === 'NO' ? 'jv-row-no' : (r.awarded || '').toUpperCase() === 'YES' ? 'jv-row-completed' : '';
               return `
                 <tr class="${rowCls}" data-jv-id="${esc(r.id)}">
+                  <td class="jv-col-idx">${idx + 1}</td>
+                  <td class="jv-col-client"><input class="jv-input jv-input-md" data-jv-field="client" value="${esc(r.client)}" /></td>
                   <td><input class="jv-input jv-input-sm" data-jv-field="dateAdded" value="${esc(r.dateAdded)}" /></td>
-                  <td><input class="jv-input jv-input-md" data-jv-field="client" value="${esc(r.client)}" /></td>
                   <td><input class="jv-input jv-input-md" data-jv-field="location" value="${esc(r.location)}" /></td>
                   <td><input class="jv-input jv-input-lg" data-jv-field="jobDescription" value="${esc(r.jobDescription)}" /></td>
                   <td><input class="jv-input jv-input-sm" data-jv-field="potentialStart" value="${esc(r.potentialStart)}" /></td>
@@ -968,13 +1060,29 @@
                     </select>
                   </td>
                   <td>
-                    <button type="button" class="btn btn-primary btn-xs" data-jv-promote="${esc(r.id)}" title="Copy into JV Awarded Projects">→ Award</button>
-                    <button type="button" class="btn btn-danger-outline btn-xs" data-jv-del="${esc(r.id)}" title="Delete row">&times;</button>
+                    <div class="jv-row-actions">
+                      <button type="button" class="btn btn-primary btn-xs" data-jv-promote="${esc(r.id)}" title="Copy into JV Awarded Projects">Award</button>
+                      <button type="button" class="btn btn-danger-outline btn-xs" data-jv-del="${esc(r.id)}" title="Delete row">&times;</button>
+                    </div>
                   </td>
                 </tr>
               `;
             }).join('')}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="6">TOTAL (${filtered.length} estimates)</td>
+              <td id="jv-foot-agms">${sumAgms.toLocaleString()}</td>
+              <td></td>
+              <td id="jv-foot-days">${sumDays.toLocaleString()}</td>
+              <td></td>
+              <td id="jv-foot-rev">${fmtMoney(sumRev)}</td>
+              <td id="jv-foot-cost">${fmtMoney(sumCost)}</td>
+              <td id="jv-foot-pigrun">${fmtMoney(sumPigrun)}</td>
+              <td id="jv-foot-maxx">${fmtMoney(sumMaxx)}</td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>
         </table>
       `;
     }
@@ -984,8 +1092,8 @@
 
   function exportJvCsv() {
     if (!jvData) return;
-    const isAw = activeJvSheet === 'awarded';
-    const rows = isAw ? jvData.awarded : jvData.estimated;
+    const isAw = activeJvSheet === 'awarded' || activeJvSheet === 'archived';
+    const rows = getVisibleJvRows();
     const headers = isAw
       ? ['Date Added', 'Client', 'Location', 'Job Description', 'Maxx Job#', 'Start Date', '# AGMs', '# Days', 'Total AGM Days', 'Sell/Day', 'Potential JV Revenue', 'Pigrun Tracking Cost', 'Pigrun JV Split', 'Maxx JV Split', 'Status', 'PRS Invoice #', 'Sent For Approval', 'NOTES']
       : ['Date Added', 'Client', 'Location', 'Job Description', 'Potential Start', '# AGMs', '# Days', 'Total AGM Days', 'Sell/Day', 'Potential JV Revenue', 'Pigrun Tracking Cost', 'Pigrun JV Split', 'Maxx JV Split', 'Awarded'];
@@ -2083,7 +2191,71 @@
       const jvSheetBtn = e.target.closest('[data-jv-sheet]')?.dataset.jvSheet;
       if (jvSheetBtn) {
         activeJvSheet = jvSheetBtn;
+        jvSortCol = '';
         renderJvTracker();
+        return;
+      }
+
+      const jvSortBtn = e.target.closest('[data-jv-sort]')?.dataset.jvSort;
+      if (jvSortBtn) {
+        if (jvSortCol === jvSortBtn) jvSortDir *= -1;
+        else { jvSortCol = jvSortBtn; jvSortDir = 1; }
+        renderJvTracker();
+        return;
+      }
+
+      const jvArchiveId = e.target.closest('[data-jv-archive]')?.dataset.jvArchive;
+      if (jvArchiveId && jvData && !isGuestMode) {
+        const row = jvData.awarded.find((r) => r.id === jvArchiveId);
+        if (row) {
+          row.status = 'Paid & Complete';
+          row.archived = true;
+          if (!row.paidDate) row.paidDate = new Date().toLocaleDateString('en-US');
+          renderJvTracker();
+          scheduleJvSave();
+          showToast(`Archived "${row.jobDescription || row.client || 'Job'}" as Paid & Complete`);
+        }
+        return;
+      }
+
+      const jvUnarchiveId = e.target.closest('[data-jv-unarchive]')?.dataset.jvUnarchive;
+      if (jvUnarchiveId && jvData && !isGuestMode) {
+        const row = jvData.awarded.find((r) => r.id === jvUnarchiveId);
+        if (row) {
+          row.archived = false;
+          renderJvTracker();
+          scheduleJvSave();
+          showToast(`Restored "${row.jobDescription || row.client || 'Job'}" to Active Awarded`);
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-jv-archive-paid') && jvData && !isGuestMode) {
+        const toArch = jvData.awarded.filter((r) => !r.archived && r.status === 'Paid & Complete');
+        if (toArch.length === 0) return;
+        if (!confirm(`Archive all ${toArch.length} Paid & Complete job(s)?`)) return;
+        const todayStr = new Date().toLocaleDateString('en-US');
+        toArch.forEach((r) => {
+          r.archived = true;
+          if (!r.paidDate) r.paidDate = todayStr;
+        });
+        renderJvTracker();
+        scheduleJvSave();
+        showToast(`Archived ${toArch.length} Paid & Complete job(s)`);
+        return;
+      }
+
+      const jvDupId = e.target.closest('[data-jv-dup]')?.dataset.jvDup;
+      if (jvDupId && jvData && !isGuestMode) {
+        const src = jvData.awarded.find((r) => r.id === jvDupId);
+        if (src) {
+          const idx = jvData.awarded.indexOf(src);
+          const copy = { ...src, id: `jva-${Date.now()}`, dateAdded: new Date().toLocaleDateString('en-US'), archived: false };
+          jvData.awarded.splice(idx + 1, 0, copy);
+          renderJvTracker();
+          scheduleJvSave();
+          showToast('Duplicated row');
+        }
         return;
       }
 
@@ -2141,7 +2313,7 @@
       const jvDelId = e.target.closest('[data-jv-del]')?.dataset.jvDel;
       if (jvDelId && jvData && !isGuestMode) {
         if (!confirm('Delete this row from the JV Tracker?')) return;
-        if (activeJvSheet === 'awarded') {
+        if (activeJvSheet === 'awarded' || activeJvSheet === 'archived') {
           jvData.awarded = jvData.awarded.filter((r) => r.id !== jvDelId);
         } else {
           jvData.estimated = jvData.estimated.filter((r) => r.id !== jvDelId);
@@ -2320,13 +2492,13 @@
       }
     });
 
-    // Inline JV Tracker edits (live formula recalc + auto-save)
+    // Inline JV Tracker edits (live formula recalc + live totals + auto-save)
     document.addEventListener('input', (e) => {
       const field = e.target.dataset?.jvField;
       if (!field || !jvData || isGuestMode) return;
       const tr = e.target.closest('tr[data-jv-id]');
       if (!tr) return;
-      const list = activeJvSheet === 'awarded' ? jvData.awarded : jvData.estimated;
+      const list = (activeJvSheet === 'awarded' || activeJvSheet === 'archived') ? jvData.awarded : jvData.estimated;
       const row = list.find((r) => r.id === tr.dataset.jvId);
       if (!row) return;
       const isNum = field === 'agmsRequired' || field === 'daysRequired' || field === 'sellPerDay';
@@ -2342,8 +2514,25 @@
         setCalc('trackingCost', fmtMoney(c.trackingCost));
         setCalc('pigrunSplit', fmtMoney(c.pigrunSplit), c.pigrunSplit < 0);
         setCalc('maxxSplit', fmtMoney(c.maxxSplit), c.maxxSplit < 0);
+        updateJvTotalsLive();
       }
       scheduleJvSave();
+    });
+
+    // Excel-style Enter / ArrowUp / ArrowDown navigation inside JV Spreadsheet
+    document.addEventListener('keydown', (e) => {
+      if (!e.target.classList?.contains('jv-input')) return;
+      if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const field = e.target.dataset.jvField;
+      const tr = e.target.closest('tr[data-jv-id]');
+      if (!tr || !field) return;
+      const nextTr = e.key === 'ArrowUp' ? tr.previousElementSibling : tr.nextElementSibling;
+      const nextInput = nextTr?.querySelector(`[data-jv-field="${field}"]`);
+      if (nextInput) {
+        e.preventDefault();
+        nextInput.focus();
+        if (nextInput.select) nextInput.select();
+      }
     });
 
     // Inline status change, equipment owner assignment, group-to-person, & SOW task checkbox
@@ -2355,10 +2544,13 @@
       }
       if (e.target.dataset?.jvField && e.target.tagName === 'SELECT' && jvData && !isGuestMode) {
         const tr = e.target.closest('tr[data-jv-id]');
-        const list = activeJvSheet === 'awarded' ? jvData.awarded : jvData.estimated;
+        const list = (activeJvSheet === 'awarded' || activeJvSheet === 'archived') ? jvData.awarded : jvData.estimated;
         const row = list.find((r) => r.id === tr?.dataset.jvId);
         if (row) {
           row[e.target.dataset.jvField] = e.target.value;
+          if (e.target.dataset.jvField === 'status' && e.target.value === 'Paid & Complete' && !row.paidDate) {
+            row.paidDate = new Date().toLocaleDateString('en-US');
+          }
           renderJvTracker();
           scheduleJvSave();
         }

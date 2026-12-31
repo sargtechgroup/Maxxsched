@@ -332,7 +332,9 @@ function initSchema(database) {
       status TEXT DEFAULT 'Pending',
       prs_invoice_no TEXT DEFAULT '',
       sent_for_approval TEXT DEFAULT '',
-      notes TEXT DEFAULT ''
+      notes TEXT DEFAULT '',
+      archived INTEGER DEFAULT 0,
+      paid_date TEXT DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS jv_estimated (
@@ -378,6 +380,13 @@ function initSchema(database) {
   const beCols = database.prepare('PRAGMA table_info(box_equipment)').all().map((c) => c.name);
   if (!beCols.includes('assigned_staff_id')) {
     database.exec("ALTER TABLE box_equipment ADD COLUMN assigned_staff_id TEXT DEFAULT ''");
+  }
+  const jvaCols = database.prepare('PRAGMA table_info(jv_awarded)').all().map((c) => c.name);
+  if (!jvaCols.includes('archived')) {
+    database.exec('ALTER TABLE jv_awarded ADD COLUMN archived INTEGER DEFAULT 0');
+  }
+  if (!jvaCols.includes('paid_date')) {
+    database.exec("ALTER TABLE jv_awarded ADD COLUMN paid_date TEXT DEFAULT ''");
   }
 }
 
@@ -710,6 +719,8 @@ function getJvData() {
     prsInvoiceNo: r.prs_invoice_no || '',
     sentForApproval: r.sent_for_approval || '',
     notes: r.notes || '',
+    archived: Boolean(r.archived),
+    paidDate: r.paid_date || '',
   }));
 
   const estimated = database.prepare('SELECT * FROM jv_estimated ORDER BY sort_order ASC').all().map((r) => ({
@@ -737,8 +748,8 @@ function saveJvData({ awarded = [], estimated = [] }) {
       INSERT INTO jv_awarded (
         id, sort_order, date_added, client, location, job_description, maxx_job_no,
         start_date, agms_required, days_required, sell_per_day, status,
-        prs_invoice_no, sent_for_approval, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        prs_invoice_no, sent_for_approval, notes, archived, paid_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     awarded.forEach((r, idx) => {
       if (!r || !r.id) return;
@@ -746,7 +757,8 @@ function saveJvData({ awarded = [], estimated = [] }) {
         r.id, idx + 1, r.dateAdded || '', r.client || '', r.location || '',
         r.jobDescription || '', r.maxxJobNo || '', r.startDate || '',
         Number(r.agmsRequired) || 0, Number(r.daysRequired) || 0, Number(r.sellPerDay) || 0,
-        r.status || '', r.prsInvoiceNo || '', r.sentForApproval || '', r.notes || ''
+        r.status || '', r.prsInvoiceNo || '', r.sentForApproval || '', r.notes || '',
+        r.archived ? 1 : 0, r.paidDate || ''
       );
     });
 
