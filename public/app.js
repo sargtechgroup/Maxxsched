@@ -3618,6 +3618,44 @@
     });
   }
 
+  // Mobile Drawer & PWA Install / Service Worker
+  let deferredInstallPrompt = null;
+
+  function closeMobileDock() {
+    $('#resource-dock')?.classList.remove('mobile-open');
+    $('#mobile-dock-backdrop')?.classList.add('hidden');
+  }
+
+  $('#btn-mobile-dock')?.addEventListener('click', () => {
+    const dock = $('#resource-dock');
+    const backdrop = $('#mobile-dock-backdrop');
+    const opening = !dock.classList.contains('mobile-open');
+    dock.classList.toggle('mobile-open', opening);
+    backdrop.classList.toggle('hidden', !opening);
+  });
+
+  $('#mobile-dock-backdrop')?.addEventListener('click', closeMobileDock);
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    $('#btn-install-pwa')?.classList.remove('hidden');
+  });
+
+  $('#btn-install-pwa')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $('#btn-install-pwa')?.classList.add('hidden');
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+
   // Boot
   bindEvents();
   loadState().then(connectLiveEvents).catch((err) => {

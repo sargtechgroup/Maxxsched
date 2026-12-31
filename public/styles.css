@@ -2004,8 +2004,130 @@ input:focus, select:focus, textarea:focus {
   .print-sow ul { margin-left: 18px; font-size: 12px; }
 }
 
+.mobile-only {
+  display: none;
+}
+
+.mobile-dock-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 450;
+}
+
 @media (max-width: 900px) {
   .kpi-strip { display: none; }
   .resource-dock { width: 210px; }
   .input-search { width: 170px; }
+}
+
+@media (max-width: 768px) {
+  body {
+    height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-shell {
+    height: 100dvh;
+  }
+
+  .mobile-only {
+    display: inline-flex;
+  }
+
+  .topbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .brand h1 {
+    font-size: 13px;
+  }
+
+  .topbar-right {
+    gap: 5px;
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar-right .btn,
+  .topbar-right .guest-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  /* Slide-out mobile drawer for Crew & Equipment pool */
+  .resource-dock {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 82vw;
+    max-width: 310px;
+    z-index: 500;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    box-shadow: 4px 0 24px rgba(15, 23, 42, 0.22);
+  }
+
+  .resource-dock.mobile-open {
+    transform: translateX(0);
+  }
+
+  .board-toolbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .toolbar-left, .toolbar-right {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .input-search {
+    width: 100%;
+    flex: 1;
+  }
+
+  .gantt-wrapper,
+  .calendar-wrapper,
+  .jv-table-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Compact sticky columns on small phones so Gantt/data stays visible */
+  .sheet-table th.col-box,
+  .sheet-table td.col-box {
+    width: 48px;
+    min-width: 48px;
+  }
+  .sheet-table th.col-job,
+  .sheet-table td.col-job {
+    left: 48px;
+    width: 150px;
+    min-width: 150px;
+    max-width: 150px;
+  }
+
+  .cal-grid {
+    grid-template-columns: repeat(7, minmax(95px, 1fr));
+  }
+
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal {
+    max-height: 94dvh;
+  }
 }
