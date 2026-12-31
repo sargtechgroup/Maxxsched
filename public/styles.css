@@ -2022,9 +2022,18 @@ input:focus, select:focus, textarea:focus {
 }
 
 @media (max-width: 768px) {
-  body {
+  html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
     height: 100dvh;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-shell,
+  .workspace,
+  .board-area {
+    max-width: 100vw;
+    overflow-x: hidden;
   }
 
   .app-shell {
@@ -2036,27 +2045,53 @@ input:focus, select:focus, textarea:focus {
   }
 
   .topbar {
-    padding: 8px 10px;
+    padding: 6px 8px;
     gap: 6px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .topbar-left {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .brand {
+    min-width: 0;
+    flex: 1;
+    gap: 7px;
+  }
+
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+    flex-shrink: 0;
   }
 
   .brand h1 {
     font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .guest-badge {
+    display: none !important;
   }
 
   .topbar-right {
-    gap: 5px;
+    gap: 4px;
     width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
-  .topbar-right .btn,
-  .topbar-right .guest-badge {
+  .topbar-right .btn {
     white-space: nowrap;
-    flex-shrink: 0;
     padding: 5px 8px;
     font-size: 11px;
   }
@@ -2067,7 +2102,7 @@ input:focus, select:focus, textarea:focus {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 82vw;
+    width: 85vw;
     max-width: 310px;
     z-index: 500;
     transform: translateX(-105%);
@@ -2081,41 +2116,110 @@ input:focus, select:focus, textarea:focus {
 
   .board-toolbar {
     padding: 6px 8px;
-    gap: 6px;
+    gap: 5px;
   }
 
   .toolbar-left, .toolbar-right {
     width: 100%;
-    gap: 6px;
+    gap: 5px;
+  }
+
+  .view-switcher {
+    width: 100%;
+    display: flex;
+  }
+
+  .view-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 5px 6px;
+    font-size: 11px;
   }
 
   .input-search {
+    width: 100% !important;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .status-pills {
     width: 100%;
-    flex: 1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .status-pills .pill {
+    flex-shrink: 0;
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
+  .date-nav {
+    flex-wrap: wrap;
+  }
+
+  .date-range-label {
+    font-size: 11px;
   }
 
   .gantt-wrapper,
   .calendar-wrapper,
   .jv-table-scroll {
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Compact sticky columns on small phones so Gantt/data stays visible */
+  /* Unfreeze left columns on narrow phones so user can swipe freely across all columns + Gantt */
+  .sheet-table {
+    font-size: 11px;
+  }
+  .sheet-table th,
+  .sheet-table td {
+    padding: 4px 5px;
+  }
+  .sheet-table th.col-box,
+  .sheet-table td.col-box,
+  .sheet-table th.col-job,
+  .sheet-table td.col-job,
+  .jv-table th.jv-col-idx,
+  .jv-table td.jv-col-idx,
+  .jv-table th.jv-col-client,
+  .jv-table td.jv-col-client {
+    position: static;
+    box-shadow: none;
+  }
+
   .sheet-table th.col-box,
   .sheet-table td.col-box {
-    width: 48px;
-    min-width: 48px;
+    width: 44px;
+    min-width: 44px;
   }
   .sheet-table th.col-job,
   .sheet-table td.col-job {
-    left: 48px;
-    width: 150px;
-    min-width: 150px;
-    max-width: 150px;
+    width: 135px;
+    min-width: 135px;
+    max-width: 135px;
   }
+  .col-status { width: 82px; min-width: 82px; }
+  .col-crew { width: 100px; min-width: 100px; }
+  .col-techs { width: 115px; min-width: 115px; }
+  .col-equip { width: 130px; min-width: 130px; }
+  .col-sow { width: 78px; min-width: 78px; }
 
   .cal-grid {
-    grid-template-columns: repeat(7, minmax(95px, 1fr));
+    grid-template-columns: repeat(7, minmax(72px, 1fr));
+  }
+  .cal-cell {
+    min-height: 76px;
+    padding: 3px;
+  }
+  .cal-event {
+    font-size: 9px;
+    padding: 2px 3px;
   }
 
   .form-grid-2,
@@ -2124,7 +2228,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   .modal-backdrop {
-    padding: 8px;
+    padding: 6px;
   }
 
   .modal {
