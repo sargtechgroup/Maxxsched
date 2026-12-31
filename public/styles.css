@@ -542,6 +542,89 @@ body.guest-mode .box-drag-handle {
   color: #dc2626;
 }
 
+/* Prominent owner badge beside equipment name in main equipment list */
+.owner-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Per-person equipment folders */
+.equip-folder.person-folder {
+  border-color: #fcd34d;
+}
+.equip-folder.person-folder .equip-folder-header {
+  background: #fffbeb;
+  border-left-color: #f59e0b;
+}
+.equip-folder.person-folder .equip-folder-header:hover {
+  background: #fef3c7;
+}
+.equip-folder.person-folder .equip-folder-chevron {
+  color: #b45309;
+}
+
+/* User Equipment Check-In modal */
+.checkin-current-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--grid-line);
+  border-radius: 6px;
+  padding: 8px;
+  min-height: 40px;
+}
+
+.checkin-equip-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--grid-line);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.checkin-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--grid-line);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.checkin-item-row:hover {
+  border-color: var(--primary);
+  background: #eff6ff;
+}
+.checkin-item-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.checkin-item-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ======================================================
    PRIVATE ADMIN-ONLY JV TRACKER SPREADSHEET
    ====================================================== */

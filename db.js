@@ -480,6 +480,49 @@ function deleteJvUser(username) {
   return listJvUsers();
 }
 
+function checkinUserEquipment({ staffId, claimIds = [], releaseIds = [], newItem = null }) {
+  const database = openDb();
+  const staffRow = database.prepare('SELECT id, name FROM staff WHERE id = ?').get(String(staffId || ''));
+  if (!staffRow) throw new Error('Valid crew member is required');
+
+  const now = new Date().toISOString();
+  database.exec('BEGIN');
+  try {
+    const updOwner = database.prepare('UPDATE equipment SET assigned_staff_id = ? WHERE id = ?');
+    for (const eid of releaseIds) {
+      database.prepare("UPDATE equipment SET assigned_staff_id = '' WHERE id = ? AND assigned_staff_id = ?").run(String(eid), staffRow.id);
+    }
+    for (const eid of claimIds) {
+      updOwner.run(staffRow.id, String(eid));
+    }
+    if (newItem && newItem.name && String(newItem.name).trim()) {
+      const newId = `eq-${Date.now()}`;
+      database.prepare(
+        'INSERT INTO equipment (id, name, category, tag, status, assigned_staff_id) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        newId,
+        String(newItem.name).trim(),
+        String(newItem.category || 'Field Gear').trim(),
+        String(newItem.tag || '').trim(),
+        'operational',
+        staffRow.id
+      );
+      if (newItem.groupId) {
+        const grp = database.prepare('SELECT id FROM equipment_groups WHERE id = ?').get(String(newItem.groupId));
+        if (grp) {
+          database.prepare('INSERT OR IGNORE INTO equipment_group_items (group_id, equipment_id) VALUES (?, ?)').run(grp.id, newId);
+        }
+      }
+    }
+    database.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('updatedAt', now);
+    database.exec('COMMIT');
+    return now;
+  } catch (err) {
+    database.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 function seedJvFromExcel(database) {
   database.exec('BEGIN');
   try {
@@ -853,4 +896,5 @@ module.exports = {
   listJvUsers,
   upsertJvUser,
   deleteJvUser,
+  checkinUserEquipment,
 };

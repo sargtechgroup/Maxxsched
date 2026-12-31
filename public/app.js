@@ -360,10 +360,13 @@
     $('#count-equipment').textContent = state.equipment.length + (state.equipmentGroups || []).length;
   }
 
-  function renderDockEquipCard(item) {
+  function renderDockEquipCard(item, showOwnerBadge = true) {
     const assignedText = item.boxes.length ? item.boxes.map((n) => `Box #${n}`).join(', ') : 'Available';
     const badgeClass = item.boxes.length ? 'busy' : 'free';
     const isChecked = selectedEquipIds.has(item.id);
+    const ownerHtml = showOwnerBadge && item.ownerName
+      ? `<span class="owner-inline-pill" title="Currently held by ${esc(item.ownerName)}">${IC.user} ${esc(item.ownerName)}</span>`
+      : '';
     return `
       <div class="resource-card type-equipment ${isChecked ? 'is-selected' : ''}"
            draggable="${!isGuestMode}"
@@ -372,7 +375,7 @@
         <div class="res-card-top">
           <div class="res-check-wrap">
             <input type="checkbox" class="eq-select-cb admin-only" data-select-eq="${esc(item.id)}" ${isChecked ? 'checked' : ''} />
-            <span class="res-name">${esc(item.name)}</span>
+            <span class="res-name">${esc(item.name)} ${ownerHtml}</span>
           </div>
           <span class="assign-badge ${badgeClass}">${esc(assignedText)}</span>
         </div>
@@ -439,14 +442,15 @@
           id: e.id,
           type: 'equipment',
           name: e.name,
-          sub: [e.tag, e.category, owner ? owner.name : ''].filter(Boolean).join(' • '),
+          ownerName: owner ? owner.name : '',
+          sub: [e.tag, e.category].filter(Boolean).join(' • '),
           boxes: equipMap.get(e.id) || [],
         };
       };
 
       const matchesFilter = (item) => {
         if (freeOnly && item.boxes.length > 0) return false;
-        if (q && !(`${item.name} ${item.sub}`.toLowerCase().includes(q))) return false;
+        if (q && !(`${item.name} ${item.ownerName} ${item.sub}`.toLowerCase().includes(q))) return false;
         return true;
       };
 
@@ -521,7 +525,50 @@
         if (groups.length > 0) {
           htmlParts.push(`<div class="dock-section-hdr">Ungrouped Equipment (${ungrouped.length})</div>`);
         }
-        ungrouped.forEach((it) => htmlParts.push(renderDockEquipCard(it)));
+        ungrouped.forEach((it) => htmlParts.push(renderDockEquipCard(it, true)));
+      }
+
+      // Render Per-Person Equipment Folders (one collapsible folder per crew member)
+      if (state.staff.length > 0) {
+        htmlParts.push(`<div class="dock-section-hdr" style="margin-top:6px;">Crew Equipment Folders</div>`);
+        for (const person of state.staff) {
+          const pFolderKey = `person:${person.id}`;
+          const heldEquip = getEquipForStaff(person.id).map(mapEquipItem);
+          const filteredHeld = heldEquip.filter(matchesFilter);
+          const personMatches = !q || person.name.toLowerCase().includes(q);
+          if (q && !personMatches && filteredHeld.length === 0) continue;
+
+          const isOpen = openEquipFolderIds.has(pFolderKey) || (Boolean(q) && filteredHeld.length > 0);
+          if (isOpen) filteredHeld.forEach((it) => visibleIdsCollector.push(it.id));
+
+          htmlParts.push(`
+            <div class="equip-folder person-folder" data-person-folder-drop="${esc(person.id)}">
+              <div class="equip-folder-header"
+                   draggable="${!isGuestMode}"
+                   data-drag-type="${esc(person.role)}"
+                   data-drag-id="${esc(person.id)}"
+                   data-toggle-folder="${esc(pFolderKey)}"
+                   title="Click to see ${esc(person.name)}'s equipment, drag equipment here to assign to ${esc(person.name)}, or drag folder onto a job row">
+                <div class="equip-folder-left">
+                  <span class="equip-folder-chevron">${isOpen ? '▾' : '▸'}</span>
+                  <span>${isOpen ? IC.folderOpen : IC.folder}</span>
+                  <span class="equip-folder-name">${esc(person.name)}</span>
+                </div>
+                <div class="equip-folder-right">
+                  <span class="assign-badge ${heldEquip.length > 0 ? 'busy' : 'free'}">${heldEquip.length}</span>
+                </div>
+              </div>
+              ${isOpen ? `
+                <div class="equip-folder-body">
+                  ${filteredHeld.length
+                    ? filteredHeld.map((it) => renderDockEquipCard(it, false)).join('')
+                    : `<div class="equip-folder-empty">No equipment assigned to ${esc(person.name)}</div>`
+                  }
+                </div>
+              ` : ''}
+            </div>
+          `);
+        }
       }
 
       visibleDockEquipIds = visibleIdsCollector;
@@ -1655,6 +1702,69 @@
       : `<span class="text-muted">${state.equipment.length ? 'No matching equipment.' : 'Add equipment in Equipment Inventory first.'}</span>`;
   }
 
+  // User Equipment Check-In Modal (available to all users, including Read-Only viewers)
+  let checkinPendingRelease = new Set();
+
+  function openUserCheckinModal() {
+    if (!state) return;
+    checkinPendingRelease.clear();
+    const sel = $('#checkin-staff-select');
+    const prev = sel.value || sessionStorage.getItem('boxsched_checkin_staff') || '';
+    sel.innerHTML = state.staff.length
+      ? state.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${s.role === 'foreman' ? 'Foreman' : 'Tech'})</option>`).join('')
+      : `<option value="">No crew members in system yet</option>`;
+    if (prev && state.staff.some((s) => s.id === prev)) sel.value = prev;
+
+    $('#checkin-new-group').innerHTML = `<option value="">Group (optional)</option>` +
+      (state.equipmentGroups || []).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+    $('#checkin-equip-search').value = '';
+    $('#checkin-new-name').value = '';
+    $('#checkin-new-cat').value = '';
+    $('#checkin-new-tag').value = '';
+
+    renderUserCheckinLists();
+    $('#modal-user-checkin').classList.remove('hidden');
+  }
+
+  function renderUserCheckinLists() {
+    const staffId = $('#checkin-staff-select').value;
+    if (staffId) sessionStorage.setItem('boxsched_checkin_staff', staffId);
+    const q = ($('#checkin-equip-search').value || '').trim().toLowerCase();
+
+    const currentItems = state.equipment.filter((e) => e.assignedStaffId === staffId && !checkinPendingRelease.has(e.id));
+    $('#checkin-current-count').textContent = `${currentItems.length} item${currentItems.length === 1 ? '' : 's'}`;
+    $('#checkin-current-list').innerHTML = currentItems.length
+      ? currentItems.map((e) => `
+          <span class="chip chip-equipment">
+            ${IC.equip} ${esc(e.name)}
+            <button type="button" class="chip-remove" data-checkin-release="${esc(e.id)}" title="Return / release this item">&times;</button>
+          </span>
+        `).join('')
+      : `<span class="text-muted">No equipment currently checked out to this person.</span>`;
+
+    const availableOrOther = state.equipment.filter((e) => {
+      if (e.assignedStaffId === staffId && !checkinPendingRelease.has(e.id)) return false;
+      if (!q) return true;
+      const ownerName = e.assignedStaffId ? (getStaffById(e.assignedStaffId)?.name || '') : '';
+      return `${e.name} ${e.tag || ''} ${e.category || ''} ${ownerName}`.toLowerCase().includes(q);
+    });
+
+    $('#checkin-equip-picker').innerHTML = availableOrOther.length
+      ? availableOrOther.map((e) => {
+          const owner = e.assignedStaffId ? getStaffById(e.assignedStaffId) : null;
+          return `
+            <label class="checkin-item-row">
+              <div class="checkin-item-left">
+                <input type="checkbox" name="checkin-claim" value="${esc(e.id)}" />
+                <span class="checkin-item-name" title="${esc(e.name)}">${esc(e.name)}</span>
+              </div>
+              ${owner ? `<span class="owner-inline-pill">${IC.user} ${esc(owner.name)}</span>` : `<span class="assign-badge free">Free</span>`}
+            </label>
+          `;
+        }).join('')
+      : `<span class="text-muted">No matching equipment items.</span>`;
+  }
+
   function openShareModal() {
     const base = `${window.location.origin}${window.location.pathname}`;
     $('#guest-url-input').value = base;
@@ -1702,6 +1812,13 @@
           }
           renderDock();
         }
+        return;
+      }
+
+      const releaseId = e.target.closest('[data-checkin-release]')?.dataset.checkinRelease;
+      if (releaseId) {
+        checkinPendingRelease.add(releaseId);
+        renderUserCheckinLists();
         return;
       }
 
@@ -2167,8 +2284,8 @@
     document.addEventListener('dragover', (e) => {
       if (isGuestMode || !dragPayload) return;
 
-      // Allow dragging equipment / multi-selected equipment into a folder
-      const folderTarget = e.target.closest('.equip-folder[data-folder-drop]');
+      // Allow dragging equipment / multi-selected equipment into a group folder OR a person's folder
+      const folderTarget = e.target.closest('.equip-folder[data-folder-drop], .equip-folder[data-person-folder-drop]');
       if (folderTarget && (dragPayload.type === 'equipment' || dragPayload.type === 'equipment-multi')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
@@ -2185,7 +2302,7 @@
     });
 
     document.addEventListener('dragleave', (e) => {
-      const folderTarget = e.target.closest('.equip-folder[data-folder-drop]');
+      const folderTarget = e.target.closest('.equip-folder[data-folder-drop], .equip-folder[data-person-folder-drop]');
       if (folderTarget && !folderTarget.contains(e.relatedTarget)) {
         folderTarget.classList.remove('folder-drag-over');
       }
@@ -2197,6 +2314,29 @@
 
     document.addEventListener('drop', (e) => {
       if (isGuestMode || !dragPayload) return;
+
+      // Drop equipment or multi-selected equipment into a Person's Equipment Folder
+      const personFolderTarget = e.target.closest('.equip-folder[data-person-folder-drop]');
+      if (personFolderTarget && (dragPayload.type === 'equipment' || dragPayload.type === 'equipment-multi')) {
+        e.preventDefault();
+        personFolderTarget.classList.remove('folder-drag-over');
+        const staffId = personFolderTarget.dataset.personFolderDrop;
+        const person = getStaffById(staffId);
+        if (person) {
+          const idsToAssign = dragPayload.type === 'equipment-multi' ? dragPayload.ids : [dragPayload.id];
+          for (const eid of idsToAssign) {
+            const eq = getEquipById(eid);
+            if (eq) eq.assignedStaffId = staffId;
+          }
+          openEquipFolderIds.add(`person:${staffId}`);
+          if (dragPayload.type === 'equipment-multi') selectedEquipIds.clear();
+          renderAll();
+          scheduleSave();
+          showToast(`Assigned ${idsToAssign.length} item${idsToAssign.length === 1 ? '' : 's'} to ${person.name}`);
+        }
+        dragPayload = null;
+        return;
+      }
 
       // Drop equipment or multi-selected equipment into a folder
       const folderTarget = e.target.closest('.equip-folder[data-folder-drop]');
@@ -2451,6 +2591,48 @@
     });
 
     // Topbar buttons
+    $('#btn-user-checkin').addEventListener('click', openUserCheckinModal);
+    $('#checkin-staff-select').addEventListener('change', () => {
+      checkinPendingRelease.clear();
+      renderUserCheckinLists();
+    });
+    $('#checkin-equip-search').addEventListener('input', renderUserCheckinLists);
+    $('#btn-save-user-checkin').addEventListener('click', async () => {
+      const staffId = $('#checkin-staff-select').value;
+      if (!staffId) return showToast('Select your name first');
+      const claimIds = Array.from(document.querySelectorAll('input[name="checkin-claim"]:checked')).map((el) => el.value);
+      const releaseIds = Array.from(checkinPendingRelease);
+      const newName = $('#checkin-new-name').value.trim();
+      const newItem = newName ? {
+        name: newName,
+        category: $('#checkin-new-cat').value.trim() || 'Field Gear',
+        tag: $('#checkin-new-tag').value.trim(),
+        groupId: $('#checkin-new-group').value || '',
+      } : null;
+
+      if (claimIds.length === 0 && releaseIds.length === 0 && !newItem) {
+        $('#modal-user-checkin').classList.add('hidden');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/equipment/checkin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId, claimIds, releaseIds, newItem }),
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || 'Failed to update equipment');
+        $('#modal-user-checkin').classList.add('hidden');
+        openEquipFolderIds.add(`person:${staffId}`);
+        await loadState();
+        const pName = getStaffById(staffId)?.name || 'User';
+        showToast(`Updated equipment for ${pName}`);
+      } catch {
+        showToast('Could not save equipment check-in');
+      }
+    });
+
     $('#btn-mode-toggle').addEventListener('click', () => {
       if (isGuestMode) {
         pendingLoginView = null;

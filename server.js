@@ -140,6 +140,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === '/api/equipment/checkin' && req.method === 'POST') {
+    try {
+      const parsed = JSON.parse(await readBody(req));
+      const updatedAt = db.checkinUserEquipment(parsed);
+      broadcastUpdate(updatedAt);
+      return sendJson(res, 200, { ok: true, updatedAt });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
   if (pathname === '/api/reset' && req.method === 'POST') {
     const sess = getAdminSession(req);
     if (!sess) {
