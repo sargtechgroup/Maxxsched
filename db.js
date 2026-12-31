@@ -195,13 +195,28 @@ function openDb() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   // On Azure App Service, seed persistent /home/data/boxsched.db from bundled DB on first boot
-  if (IS_AZURE && !fs.existsSync(DB_PATH) && fs.existsSync(BUNDLED_DB_PATH)) {
-    fs.copyFileSync(BUNDLED_DB_PATH, DB_PATH);
+  // (or if an earlier empty DB was deployed with 0 staff & 0 equipment)
+  if (IS_AZURE && fs.existsSync(BUNDLED_DB_PATH)) {
+    let shouldCopy = !fs.existsSync(DB_PATH);
+    if (!shouldCopy) {
+      try {
+        const probe = new DatabaseSync(DB_PATH);
+        const sCnt = probe.prepare('SELECT COUNT(*) AS c FROM staff').get()?.c || 0;
+        const eCnt = probe.prepare('SELECT COUNT(*) AS c FROM equipment').get()?.c || 0;
+        probe.close();
+        if (sCnt === 0 && eCnt === 0) shouldCopy = true;
+      } catch {
+        shouldCopy = true;
+      }
+    }
+    if (shouldCopy) {
+      fs.copyFileSync(BUNDLED_DB_PATH, DB_PATH);
+    }
   }
   db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA foreign_keys = ON;');
-  // Azure /home uses SMB storage where WAL mode can error; use DELETE journal mode on Azure
-  db.exec(IS_AZURE ? 'PRAGMA journal_mode = DELETE;' : 'PRAGMA journal_mode = WAL;');
+  // Use single-file DELETE journal mode so boxsched.db is always self-contained (safe for git & Azure /home)
+  db.exec('PRAGMA journal_mode = DELETE;');
   initSchema(db);
   seedIfEmpty(db);
   return db;
