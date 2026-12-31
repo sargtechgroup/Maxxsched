@@ -625,6 +625,60 @@ body.guest-mode .box-drag-handle {
   white-space: nowrap;
 }
 
+/* Admin Updates & Crew Requests */
+.unread-badge {
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+
+.btn-has-updates {
+  border-color: #f59e0b !important;
+  background: #fffbeb !important;
+  color: #92400e !important;
+}
+
+.req-quick-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.update-card {
+  border: 1px solid var(--grid-line);
+  border-left: 3px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 11px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.update-card.is-unread {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  border-left-color: #d97706;
+}
+
+.update-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.update-card-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* ======================================================
    PRIVATE ADMIN-ONLY JV TRACKER SPREADSHEET
    ====================================================== */

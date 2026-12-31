@@ -340,6 +340,19 @@ function initSchema(database) {
       salt TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS crew_updates (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      box_id TEXT DEFAULT '',
+      staff_id TEXT DEFAULT '',
+      staff_name TEXT DEFAULT '',
+      summary TEXT NOT NULL,
+      items_json TEXT DEFAULT '[]',
+      notes TEXT DEFAULT '',
+      is_read INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe migrations for existing SQLite databases
@@ -514,6 +527,19 @@ function checkinUserEquipment({ staffId, claimIds = [], releaseIds = [], newItem
         }
       }
     }
+
+    // Record an admin-visible update for this crew equipment check-in
+    const parts = [];
+    if (claimIds.length) parts.push(`checked out ${claimIds.length} item${claimIds.length === 1 ? '' : 's'}`);
+    if (releaseIds.length) parts.push(`returned ${releaseIds.length} item${releaseIds.length === 1 ? '' : 's'}`);
+    if (newItem && newItem.name) parts.push(`added "${String(newItem.name).trim()}"`);
+    if (parts.length) {
+      database.prepare(`
+        INSERT INTO crew_updates (id, type, box_id, staff_id, staff_name, summary, items_json, notes, is_read, created_at)
+        VALUES (?, 'checkin', '', ?, ?, ?, ?, '', 0, ?)
+      `).run(`upd-${Date.now()}`, staffRow.id, staffRow.name, `${staffRow.name} ${parts.join(', ')}`, JSON.stringify({ claimIds, releaseIds, newItem }), now);
+    }
+
     database.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('updatedAt', now);
     database.exec('COMMIT');
     return now;
@@ -521,6 +547,87 @@ function checkinUserEquipment({ staffId, claimIds = [], releaseIds = [], newItem
     database.exec('ROLLBACK');
     throw err;
   }
+}
+
+function submitCrewJobRequest({ boxId, staffId, items = [], notes = '', addToSow = true }) {
+  const database = openDb();
+  const staffRow = database.prepare('SELECT id, name FROM staff WHERE id = ?').get(String(staffId || ''));
+  if (!staffRow) throw new Error('Valid foreman or technician is required');
+  const boxRow = database.prepare('SELECT id, box_number, job_code, title FROM boxes WHERE id = ?').get(String(boxId || ''));
+  if (!boxRow) throw new Error('Valid job box is required');
+
+  const cleanItems = (items || [])
+    .filter((i) => i && String(i.name || '').trim())
+    .map((i) => ({ name: String(i.name).trim(), qty: Math.max(1, Number(i.qty) || 1), notes: String(i.notes || '').trim() }));
+
+  if (cleanItems.length === 0 && !String(notes || '').trim()) {
+    throw new Error('Select at least one equipment item or enter notes');
+  }
+
+  const now = new Date().toISOString();
+  const jobLabel = `${boxRow.job_code || `Box #${boxRow.box_number}`}${boxRow.title ? ` — ${boxRow.title}` : ''}`;
+  const summary = `${staffRow.name} requested ${cleanItems.length ? `${cleanItems.length} item(s)` : 'equipment'} for ${jobLabel}`;
+
+  database.exec('BEGIN');
+  try {
+    database.prepare(`
+      INSERT INTO crew_updates (id, type, box_id, staff_id, staff_name, summary, items_json, notes, is_read, created_at)
+      VALUES (?, 'job_request', ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(`req-${Date.now()}`, boxRow.id, staffRow.id, staffRow.name, summary, JSON.stringify(cleanItems), String(notes || '').trim(), now);
+
+    if (addToSow && cleanItems.length > 0) {
+      const insReq = database.prepare('INSERT INTO box_required_equipment (box_id, name, qty, notes) VALUES (?, ?, ?, ?)');
+      for (const it of cleanItems) {
+        const noteText = [it.notes, `Requested by ${staffRow.name}`].filter(Boolean).join(' • ');
+        insReq.run(boxRow.id, it.name, it.qty, noteText);
+      }
+    }
+
+    database.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('updatedAt', now);
+    database.exec('COMMIT');
+    return now;
+  } catch (err) {
+    database.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+function getCrewUpdates() {
+  const database = openDb();
+  const rows = database.prepare('SELECT * FROM crew_updates ORDER BY is_read ASC, created_at DESC LIMIT 100').all();
+  return rows.map((r) => {
+    let items = [];
+    try { items = JSON.parse(r.items_json || '[]'); } catch { items = []; }
+    return {
+      id: r.id,
+      type: r.type,
+      boxId: r.box_id || '',
+      staffId: r.staff_id || '',
+      staffName: r.staff_name || '',
+      summary: r.summary,
+      items,
+      notes: r.notes || '',
+      isRead: Boolean(r.is_read),
+      createdAt: r.created_at,
+    };
+  });
+}
+
+function getUnreadUpdateCount() {
+  const database = openDb();
+  const row = database.prepare('SELECT COUNT(*) AS c FROM crew_updates WHERE is_read = 0').get();
+  return row ? Number(row.c) : 0;
+}
+
+function markCrewUpdatesRead(ids = null) {
+  const database = openDb();
+  if (Array.isArray(ids) && ids.length > 0) {
+    const stmt = database.prepare('UPDATE crew_updates SET is_read = 1 WHERE id = ?');
+    for (const id of ids) stmt.run(String(id));
+  } else {
+    database.prepare('UPDATE crew_updates SET is_read = 1').run();
+  }
+  return getCrewUpdates();
 }
 
 function seedJvFromExcel(database) {
@@ -897,4 +1004,8 @@ module.exports = {
   upsertJvUser,
   deleteJvUser,
   checkinUserEquipment,
+  submitCrewJobRequest,
+  getCrewUpdates,
+  getUnreadUpdateCount,
+  markCrewUpdatesRead,
 };

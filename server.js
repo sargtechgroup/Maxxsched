@@ -95,7 +95,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ...state,
         settings: publicSettings,
-        auth: sess ? { authenticated: true, username: sess.username } : { authenticated: false },
+        auth: sess ? { authenticated: true, username: sess.username, unreadUpdates: db.getUnreadUpdateCount() } : { authenticated: false },
         serverInfo: {
           port: PORT,
           dbPath: db.DB_PATH,
@@ -148,6 +148,36 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, updatedAt });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // Crew Job Equipment Request (available to Foremen & Techs without Admin login)
+  if (pathname === '/api/requests' && req.method === 'POST') {
+    try {
+      const parsed = JSON.parse(await readBody(req));
+      const updatedAt = db.submitCrewJobRequest(parsed);
+      broadcastUpdate(updatedAt);
+      return sendJson(res, 200, { ok: true, updatedAt });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // Admin Updates & Crew Requests inbox (requires Admin login)
+  if (pathname === '/api/admin/updates') {
+    const sess = getAdminSession(req);
+    if (!sess) return sendJson(res, 401, { error: 'Admin login required' });
+    if (req.method === 'GET') {
+      return sendJson(res, 200, { updates: db.getCrewUpdates(), unreadCount: db.getUnreadUpdateCount() });
+    }
+    if (req.method === 'POST') {
+      try {
+        const parsed = JSON.parse(await readBody(req));
+        const updates = db.markCrewUpdatesRead(parsed.ids || null);
+        return sendJson(res, 200, { ok: true, updates, unreadCount: db.getUnreadUpdateCount() });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
     }
   }
 

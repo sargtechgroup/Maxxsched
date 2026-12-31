@@ -320,7 +320,22 @@
       modeBtn.innerHTML = `${IC.logout} Sign Out (${esc(jvUsername || 'admin')})`;
       modeBtn.title = 'Sign out and return to Read-Only mode';
     }
+    updateAdminUnreadBadge(state?.auth?.unreadUpdates || 0);
     setSyncStatus(isGuestMode ? 'Read-Only Live View' : `Admin: ${jvUsername || 'admin'}`);
+  }
+
+  function updateAdminUnreadBadge(count) {
+    const badge = $('#admin-unread-badge');
+    const btn = $('#btn-admin-updates');
+    if (!badge || !btn) return;
+    if (!isGuestMode && count > 0) {
+      badge.textContent = String(count);
+      badge.classList.remove('hidden');
+      btn.classList.add('btn-has-updates');
+    } else {
+      badge.classList.add('hidden');
+      btn.classList.remove('btn-has-updates');
+    }
   }
 
   function renderAll() {
@@ -1702,6 +1717,117 @@
       : `<span class="text-muted">${state.equipment.length ? 'No matching equipment.' : 'Add equipment in Equipment Inventory first.'}</span>`;
   }
 
+  // Foreman / Tech Job Equipment Request Modal (available to all users)
+  let pendingJobRequestItems = [];
+
+  function openJobRequestModal(preselectedBoxId = '') {
+    if (!state) return;
+    pendingJobRequestItems = [];
+    const staffSel = $('#req-staff-select');
+    const prevStaff = staffSel.value || sessionStorage.getItem('boxsched_checkin_staff') || '';
+    staffSel.innerHTML = state.staff.length
+      ? state.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${s.role === 'foreman' ? 'Foreman' : 'Tech'})</option>`).join('')
+      : `<option value="">No crew members in system yet</option>`;
+    if (prevStaff && state.staff.some((s) => s.id === prevStaff)) staffSel.value = prevStaff;
+
+    const boxSel = $('#req-box-select');
+    const activeBoxes = state.boxes.filter((b) => b.title || b.status !== 'open');
+    const listToShow = activeBoxes.length ? activeBoxes : state.boxes;
+    boxSel.innerHTML = listToShow.map((b) => {
+      const label = b.title ? `#${b.boxNumber} ${b.jobCode} — ${b.title}` : `#${b.boxNumber} ${b.jobCode || ''} (Open)`;
+      return `<option value="${esc(b.id)}">${esc(label)}</option>`;
+    }).join('');
+    if (preselectedBoxId) boxSel.value = preselectedBoxId;
+
+    // Suggestions from groups + equipment categories + equipment names
+    const suggestions = new Set();
+    (state.equipmentGroups || []).forEach((g) => suggestions.add(g.name));
+    state.equipment.forEach((e) => {
+      if (e.category) suggestions.add(e.category);
+      suggestions.add(e.name);
+    });
+    $('#req-equip-suggestions').innerHTML = Array.from(suggestions).map((n) => `<option value="${esc(n)}"></option>`).join('');
+
+    // Quick-add pills for each equipment group
+    $('#req-quick-groups').innerHTML = (state.equipmentGroups || []).map((g) => `
+      <button type="button" class="btn btn-outline btn-xs" data-req-quick-group="${esc(g.name)}">+ ${esc(g.name)}</button>
+    `).join('');
+
+    $('#req-item-name').value = '';
+    $('#req-item-qty').value = '1';
+    $('#req-item-notes').value = '';
+    $('#req-notes').value = '';
+    renderJobRequestItems();
+    $('#modal-job-request').classList.remove('hidden');
+  }
+
+  function renderJobRequestItems() {
+    $('#req-items-count').textContent = `${pendingJobRequestItems.length} item${pendingJobRequestItems.length === 1 ? '' : 's'}`;
+    $('#req-items-list').innerHTML = pendingJobRequestItems.length
+      ? pendingJobRequestItems.map((it, idx) => `
+          <div class="sow-task-row">
+            <div>
+              <strong>${esc(it.name)}</strong>
+              <span class="mini-pill">Qty: ${it.qty}</span>
+              ${it.notes ? `<span class="text-muted">${esc(it.notes)}</span>` : ''}
+            </div>
+            <button type="button" class="btn btn-danger-outline btn-xs" data-req-remove-item="${idx}">&times;</button>
+          </div>
+        `).join('')
+      : `<div class="text-muted">No items added yet. Pick a quick group above or type an item and click + Add Item.</div>`;
+  }
+
+  // Admin Updates & Crew Requests Inbox
+  async function openAdminUpdatesModal() {
+    if (isGuestMode || !jvToken) return;
+    try {
+      const res = await fetch('/api/admin/updates', {
+        headers: { 'X-Admin-Token': jvToken },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      renderAdminUpdatesList(data.updates || [], data.unreadCount || 0);
+      $('#modal-admin-updates').classList.remove('hidden');
+    } catch {
+      showToast('Failed to load updates');
+    }
+  }
+
+  function renderAdminUpdatesList(updates, unreadCount) {
+    updateAdminUnreadBadge(unreadCount);
+    if (state?.auth) state.auth.unreadUpdates = unreadCount;
+    $('#admin-updates-summary').textContent = `${unreadCount} unread of ${updates.length} total updates`;
+
+    $('#admin-updates-list').innerHTML = updates.length
+      ? updates.map((u) => {
+          const timeStr = u.createdAt ? new Date(u.createdAt).toLocaleString() : '';
+          const typeLabel = u.type === 'job_request' ? 'Job Request' : 'Equipment Check-In';
+          const itemsHtml = Array.isArray(u.items) && u.items.length
+            ? `<div class="update-card-items">${u.items.map((it) => `<span class="mini-pill">${esc(it.name)} (x${it.qty || 1})${it.notes ? ` — ${esc(it.notes)}` : ''}</span>`).join('')}</div>`
+            : '';
+          return `
+            <div class="update-card ${u.isRead ? '' : 'is-unread'}">
+              <div class="update-card-top">
+                <div>
+                  <span class="mini-pill ${u.isRead ? '' : 'warn'}">${u.isRead ? 'Reviewed' : 'NEW'}</span>
+                  <span class="mini-pill">${typeLabel}</span>
+                  <strong>${esc(u.summary)}</strong>
+                </div>
+                <span class="text-muted" style="font-size:11px;">${esc(timeStr)}</span>
+              </div>
+              ${itemsHtml}
+              ${u.notes ? `<div class="text-muted">Note: ${esc(u.notes)}</div>` : ''}
+              <div style="display:flex;gap:6px;margin-top:2px;">
+                ${u.boxId ? `<button type="button" class="btn btn-outline btn-xs" data-open-sow-from-update="${esc(u.boxId)}">Open Job SOW</button>` : ''}
+                ${!u.isRead ? `<button type="button" class="btn btn-secondary btn-xs" data-mark-update-read="${esc(u.id)}">Mark Read</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')
+      : `<div class="text-muted" style="padding:16px;text-align:center;">No crew updates or equipment requests yet.</div>`;
+  }
+
   // User Equipment Check-In Modal (available to all users, including Read-Only viewers)
   let checkinPendingRelease = new Set();
 
@@ -1812,6 +1938,40 @@
           }
           renderDock();
         }
+        return;
+      }
+
+      const quickGrp = e.target.closest('[data-req-quick-group]')?.dataset.reqQuickGroup;
+      if (quickGrp) {
+        $('#req-item-name').value = quickGrp;
+        $('#req-item-qty').focus();
+        $('#req-item-qty').select();
+        return;
+      }
+
+      const remReqIdx = e.target.closest('[data-req-remove-item]')?.dataset.reqRemoveItem;
+      if (remReqIdx !== undefined) {
+        pendingJobRequestItems.splice(Number(remReqIdx), 1);
+        renderJobRequestItems();
+        return;
+      }
+
+      const openSowUpd = e.target.closest('[data-open-sow-from-update]')?.dataset.openSowFromUpdate;
+      if (openSowUpd) {
+        $('#modal-admin-updates').classList.add('hidden');
+        openSowModal(openSowUpd);
+        return;
+      }
+
+      const markReadId = e.target.closest('[data-mark-update-read]')?.dataset.markUpdateRead;
+      if (markReadId && jvToken) {
+        fetch('/api/admin/updates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': jvToken },
+          body: JSON.stringify({ ids: [markReadId] }),
+        })
+          .then((r) => r.json())
+          .then((d) => renderAdminUpdatesList(d.updates || [], d.unreadCount || 0));
         return;
       }
 
@@ -2461,8 +2621,14 @@
           pendingLoginView = null;
           $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === activeView));
         }
-        renderAll();
-        showToast(`Signed in as Admin (${jvUsername})`);
+        await loadState();
+        const unread = state?.auth?.unreadUpdates || 0;
+        if (unread > 0) {
+          showToast(`Signed in as ${jvUsername} — ${unread} new crew update${unread === 1 ? '' : 's'} waiting!`);
+          openAdminUpdatesModal();
+        } else {
+          showToast(`Signed in as Admin (${jvUsername})`);
+        }
       } catch {
         $('#jv-login-error').textContent = 'Login failed. Check server connection.';
         $('#jv-login-error').classList.remove('hidden');
@@ -2591,6 +2757,72 @@
     });
 
     // Topbar buttons
+    $('#btn-job-request').addEventListener('click', () => openJobRequestModal());
+    $('#btn-admin-updates').addEventListener('click', openAdminUpdatesModal);
+    $('#btn-mark-all-read').addEventListener('click', async () => {
+      if (!jvToken) return;
+      const res = await fetch('/api/admin/updates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': jvToken },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        renderAdminUpdatesList(d.updates || [], d.unreadCount || 0);
+        showToast('All updates marked as read');
+      }
+    });
+
+    $('#btn-req-add-item').addEventListener('click', () => {
+      const name = $('#req-item-name').value.trim();
+      if (!name) return;
+      const qty = Math.max(1, Number($('#req-item-qty').value) || 1);
+      const notes = $('#req-item-notes').value.trim();
+      pendingJobRequestItems.push({ name, qty, notes });
+      $('#req-item-name').value = '';
+      $('#req-item-qty').value = '1';
+      $('#req-item-notes').value = '';
+      renderJobRequestItems();
+    });
+
+    $('#btn-submit-job-request').addEventListener('click', async () => {
+      const staffId = $('#req-staff-select').value;
+      const boxId = $('#req-box-select').value;
+      if (!staffId) return showToast('Select your name first');
+      if (!boxId) return showToast('Select a job first');
+
+      // If user typed an item in the box but forgot to click "+ Add Item", include it automatically
+      const typedName = $('#req-item-name').value.trim();
+      if (typedName) {
+        pendingJobRequestItems.push({
+          name: typedName,
+          qty: Math.max(1, Number($('#req-item-qty').value) || 1),
+          notes: $('#req-item-notes').value.trim(),
+        });
+      }
+
+      const notes = $('#req-notes').value.trim();
+      if (pendingJobRequestItems.length === 0 && !notes) {
+        return showToast('Add at least one equipment item or note');
+      }
+
+      try {
+        const res = await fetch('/api/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId, boxId, items: pendingJobRequestItems, notes, addToSow: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || 'Failed to submit request');
+        sessionStorage.setItem('boxsched_checkin_staff', staffId);
+        $('#modal-job-request').classList.add('hidden');
+        await loadState();
+        showToast('Job equipment request submitted — Admin will be notified!');
+      } catch {
+        showToast('Could not submit request');
+      }
+    });
+
     $('#btn-user-checkin').addEventListener('click', openUserCheckinModal);
     $('#checkin-staff-select').addEventListener('change', () => {
       checkinPendingRelease.clear();
