@@ -31,16 +31,16 @@
           <span class="dot"></span> Guest Viewer (Read-Only)
         </div>
         <button id="btn-mode-toggle" class="btn btn-outline" title="Switch between Admin Edit and Guest Viewer">
-          👁 Guest View
+          <svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> Guest View
         </button>
         <button id="btn-share-guest" class="btn btn-outline" title="Share read-only Guest Viewer link">
-          🔗 Guest Link
+          <svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Guest Link
         </button>
         <button id="btn-add-box" class="btn btn-primary admin-only">
           + Add Box
         </button>
         <button id="btn-manage-resources" class="btn btn-secondary admin-only">
-          ⚙ Crew & Equip
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg> Crew & Equip
         </button>
       </div>
     </header>
@@ -89,7 +89,7 @@
           </select>
           <div class="dock-multi-actions">
             <button type="button" id="btn-multi-assign-job" class="btn btn-primary btn-xs" style="flex:1;justify-content:center;">Assign to Job</button>
-            <button type="button" id="btn-multi-make-group" class="btn btn-secondary btn-xs" title="Save selected items as a reusable Equipment Group">📦 Group</button>
+            <button type="button" id="btn-multi-make-group" class="btn btn-secondary btn-xs" title="Save selected items as a reusable Equipment Group"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Group</button>
           </div>
           <div class="dock-multi-tip">Tip: Shift+click to select a range, or drag any checked item onto a job row!</div>
         </div>
@@ -106,9 +106,9 @@
         <div class="board-toolbar">
           <div class="toolbar-left">
             <div class="view-switcher" role="tablist">
-              <button class="view-btn active" data-view="gantt">📊 Spreadsheet + Gantt</button>
-              <button class="view-btn" data-view="calendar">📅 Calendar</button>
-              <button class="view-btn admin-only" data-view="jv">🔒 JV Tracker (Admin)</button>
+              <button class="view-btn active" data-view="gantt"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="6" width="8" height="3" rx="1"/><rect x="10" y="11" width="9" height="3" rx="1"/><rect x="6" y="16" width="6" height="3" rx="1"/></svg> Spreadsheet + Gantt</button>
+              <button class="view-btn" data-view="calendar"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Calendar</button>
+              <button class="view-btn admin-only" data-view="jv"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> JV Tracker (Admin)</button>
             </div>
             <input type="text" id="board-search" class="input-search" placeholder="Search 50+ boxes (box #, job, client, crew, equip)..." />
             <div class="status-pills" id="status-pills">
@@ -259,7 +259,7 @@
           <p id="sow-modal-sub" class="modal-subtitle"></p>
         </div>
         <div class="modal-header-actions">
-          <button type="button" id="btn-print-sow" class="btn btn-outline">🖨 Print / PDF SOW</button>
+          <button type="button" id="btn-print-sow" class="btn btn-outline"><svg class="ic" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / PDF SOW</button>
           <button class="modal-close" data-close="modal-sow">&times;</button>
         </div>
       </div>
@@ -341,7 +341,7 @@
             <input type="text" id="new-staff-skills" placeholder="Trade / Skills" />
             <input type="text" id="new-staff-phone" placeholder="Phone" />
             <button type="submit" class="btn btn-primary">+ Add Person</button>
-            <button type="button" id="btn-toggle-bulk-staff" class="btn btn-outline">⚡ Bulk Add</button>
+            <button type="button" id="btn-toggle-bulk-staff" class="btn btn-outline"><svg class="ic" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> Bulk Add</button>
           </form>
 
           <div id="bulk-staff-panel" class="bulk-panel hidden">
@@ -359,7 +359,7 @@
             <textarea id="bulk-staff-text" rows="4" placeholder="Paste names here, one per line...&#10;John Smith&#10;Jane Doe, foreman, Tracking, 555-0199"></textarea>
             <div class="bulk-footer">
               <span id="bulk-staff-preview" class="text-muted">0 people ready</span>
-              <button type="button" id="btn-run-bulk-staff" class="btn btn-primary">⚡ Add All People</button>
+              <button type="button" id="btn-run-bulk-staff" class="btn btn-primary">Add All People</button>
             </div>
           </div>
 
@@ -376,7 +376,7 @@
             <select id="new-equip-group"><option value="">Group (optional)</option></select>
             <button type="submit" id="btn-save-equip" class="btn btn-primary">+ Add Equipment</button>
             <button type="button" id="btn-cancel-edit-equip" class="btn btn-outline hidden">Cancel</button>
-            <button type="button" id="btn-toggle-bulk-equip" class="btn btn-outline">⚡ Bulk Add (50+)</button>
+            <button type="button" id="btn-toggle-bulk-equip" class="btn btn-outline"><svg class="ic" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> Bulk Add (50+)</button>
           </form>
 
           <div id="edit-equip-groups-wrap" class="bulk-panel hidden" style="padding:8px 10px;">
@@ -386,8 +386,8 @@
 
           <div id="bulk-equip-panel" class="bulk-panel hidden">
             <div class="bulk-mode-tabs">
-              <button type="button" class="bulk-mode-btn active" data-bulkmode="series">🔢 Auto-Number Series (e.g. 50 Boxes/Units)</button>
-              <button type="button" class="bulk-mode-btn" data-bulkmode="paste">📋 Paste List (from Excel / Lines)</button>
+              <button type="button" class="bulk-mode-btn active" data-bulkmode="series">Auto-Number Series (e.g. 50 Units)</button>
+              <button type="button" class="bulk-mode-btn" data-bulkmode="paste">Paste List (from Excel / Lines)</button>
             </div>
 
             <!-- Mode 1: Auto-Number Series -->
@@ -422,7 +422,7 @@
               </div>
               <div class="bulk-footer">
                 <span id="bulk-series-preview" class="text-muted">Will create 50 items: AGM Box #01 … AGM Box #50</span>
-                <button type="button" id="btn-run-bulk-series" class="btn btn-primary">⚡ Generate Items</button>
+                <button type="button" id="btn-run-bulk-series" class="btn btn-primary">Generate Items</button>
               </div>
             </div>
 
@@ -439,7 +439,7 @@
               <textarea id="bulk-paste-text" rows="4" placeholder="Paste up to 500 items here, one per line...&#10;AGM Box #01, Tracking, AGM-01&#10;AGM Box #02, Tracking, AGM-02"></textarea>
               <div class="bulk-footer">
                 <span id="bulk-paste-preview" class="text-muted">0 items ready</span>
-                <button type="button" id="btn-run-bulk-paste" class="btn btn-primary">⚡ Import All Equipment</button>
+                <button type="button" id="btn-run-bulk-paste" class="btn btn-primary">Import All Equipment</button>
               </div>
             </div>
           </div>
@@ -512,9 +512,9 @@
           <div class="divider"></div>
           <h4>Backup & Data</h4>
           <div class="backup-actions">
-            <button type="button" id="btn-export-json" class="btn btn-outline">⬇ Export Backup JSON</button>
+            <button type="button" id="btn-export-json" class="btn btn-outline"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export Backup JSON</button>
             <label class="btn btn-outline file-btn">
-              ⬆ Import Backup JSON
+              <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Import Backup JSON
               <input type="file" id="input-import-json" accept=".json" hidden />
             </label>
             <button type="button" id="btn-reset-demo" class="btn btn-danger-outline">Reset to Excel Data</button>
@@ -542,6 +542,51 @@
           <button type="submit" class="btn btn-primary">Unlock</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: JV Tracker Login (Private Admin Authentication) -->
+  <div id="modal-jv-login" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> JV Tracker Sign In</h2>
+        <button class="modal-close" data-close="modal-jv-login">&times;</button>
+      </div>
+      <form id="form-jv-login" class="modal-body">
+        <p class="text-muted">Private financial tracker. Sign in with your JV Admin account. (Default: <code>admin</code> / <code>maxx2026</code>)</p>
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="jv-login-user" placeholder="admin" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="jv-login-pass" placeholder="Enter password" autocomplete="current-password" required />
+        </div>
+        <div id="jv-login-error" class="error-text hidden">Invalid username or password.</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-jv-login">Cancel</button>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Manage JV Admin Accounts & Passwords -->
+  <div id="modal-jv-users" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>JV Admin Accounts & Passwords</h2>
+        <button class="modal-close" data-close="modal-jv-users">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">Add a new JV admin login or enter an existing username to update its password.</p>
+        <form id="form-jv-user" class="inline-form">
+          <input type="text" id="jv-new-username" placeholder="Username (e.g. admin)" required />
+          <input type="password" id="jv-new-password" placeholder="New Password (min 4 chars)" minlength="4" required />
+          <button type="submit" class="btn btn-primary">Save User</button>
+        </form>
+        <div id="jv-users-list" class="manage-list"></div>
+      </div>
     </div>
   </div>
 

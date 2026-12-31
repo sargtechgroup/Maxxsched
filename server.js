@@ -2,10 +2,27 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('node:crypto');
 const db = require('./db');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+// Active JV Tracker login sessions: token -> { username, expiresAt }
+const jvSessions = new Map();
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+function getJvSession(req) {
+  const token = String(req.headers['x-jv-token'] || '').trim();
+  if (!token) return null;
+  const sess = jvSessions.get(token);
+  if (!sess) return null;
+  if (Date.now() > sess.expiresAt) {
+    jvSessions.delete(token);
+    return null;
+  }
+  return { token, ...sess };
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -124,16 +141,66 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Private Admin-Only JV Tracker endpoints (requires Admin PIN header)
+  // Private JV Tracker Login / Session endpoints
+  if (pathname === '/api/jv/login' && req.method === 'POST') {
+    try {
+      const { username, password } = JSON.parse(await readBody(req));
+      const user = db.verifyJvLogin(username, password);
+      if (!user) {
+        return sendJson(res, 401, { error: 'Invalid username or password' });
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      jvSessions.set(token, { username: user.username, expiresAt: Date.now() + SESSION_TTL_MS });
+      return sendJson(res, 200, { ok: true, token, username: user.username });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/jv/logout' && req.method === 'POST') {
+    const token = String(req.headers['x-jv-token'] || '').trim();
+    if (token) jvSessions.delete(token);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/jv/users') {
+    const sess = getJvSession(req);
+    if (!sess) return sendJson(res, 401, { error: 'JV login required' });
+    if (req.method === 'GET') {
+      return sendJson(res, 200, { users: db.listJvUsers(), currentUser: sess.username });
+    }
+    if (req.method === 'POST') {
+      try {
+        const { username, password } = JSON.parse(await readBody(req));
+        if (!username || !password || String(password).length < 4) {
+          return sendJson(res, 400, { error: 'Username and password (min 4 chars) required' });
+        }
+        const users = db.upsertJvUser(username, password);
+        return sendJson(res, 200, { ok: true, users });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+    if (req.method === 'DELETE') {
+      try {
+        const { username } = JSON.parse(await readBody(req));
+        const users = db.deleteJvUser(username);
+        return sendJson(res, 200, { ok: true, users });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // Private Admin-Only JV Tracker data endpoints (requires active JV login token)
   if (pathname === '/api/jv') {
-    const providedPin = String(req.headers['x-admin-pin'] || '');
-    const expectedPin = db.getAdminPin();
-    if (!providedPin || providedPin !== expectedPin) {
-      return sendJson(res, 403, { error: 'Admin access required' });
+    const sess = getJvSession(req);
+    if (!sess) {
+      return sendJson(res, 401, { error: 'JV login required' });
     }
     if (req.method === 'GET') {
       try {
-        return sendJson(res, 200, db.getJvData());
+        return sendJson(res, 200, { ...db.getJvData(), currentUser: sess.username });
       } catch (err) {
         return sendJson(res, 500, { error: err.message });
       }

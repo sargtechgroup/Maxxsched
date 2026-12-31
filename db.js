@@ -1,9 +1,12 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { JV_AWARDED_SEED, JV_ESTIMATED_SEED } = require('./jv-seed');
 
-const DATA_DIR = path.join(__dirname, 'data');
+const IS_AZURE = Boolean(process.env.WEBSITE_SITE_NAME);
+const BUNDLED_DB_PATH = path.join(__dirname, 'data', 'boxsched.db');
+const DATA_DIR = process.env.DB_DIR || (IS_AZURE ? '/home/data' : path.join(__dirname, 'data'));
 const DB_PATH = path.join(DATA_DIR, 'boxsched.db');
 
 // Real operational jobs & activities imported from "Tracking Operations Scheduler.xlsx"
@@ -191,9 +194,14 @@ function openDb() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+  // On Azure App Service, seed persistent /home/data/boxsched.db from bundled DB on first boot
+  if (IS_AZURE && !fs.existsSync(DB_PATH) && fs.existsSync(BUNDLED_DB_PATH)) {
+    fs.copyFileSync(BUNDLED_DB_PATH, DB_PATH);
+  }
   db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA journal_mode = WAL;');
+  // Azure /home uses SMB storage where WAL mode can error; use DELETE journal mode on Azure
+  db.exec(IS_AZURE ? 'PRAGMA journal_mode = DELETE;' : 'PRAGMA journal_mode = WAL;');
   initSchema(db);
   seedIfEmpty(db);
   return db;
@@ -325,6 +333,13 @@ function initSchema(database) {
       sell_per_day REAL DEFAULT 0,
       awarded TEXT DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS jv_users (
+      username TEXT PRIMARY KEY,
+      password_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe migrations for existing SQLite databases
@@ -411,6 +426,58 @@ function seedIfEmpty(database) {
   if ((!jvAw || jvAw.cnt === 0) && (!jvEs || jvEs.cnt === 0)) {
     seedJvFromExcel(database);
   }
+  const jvUsers = database.prepare('SELECT COUNT(*) AS cnt FROM jv_users').get();
+  if (!jvUsers || jvUsers.cnt === 0) {
+    createOrUpdateJvUserInternal(database, 'admin', 'maxx2026');
+  }
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), String(salt), 32).toString('hex');
+}
+
+function createOrUpdateJvUserInternal(database, username, password) {
+  const uname = String(username || '').trim().toLowerCase();
+  if (!uname || !password) throw new Error('Username and password are required');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = hashPassword(password, salt);
+  database.prepare(`
+    INSERT INTO jv_users (username, password_hash, salt, created_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt
+  `).run(uname, hash, salt, new Date().toISOString());
+}
+
+function verifyJvLogin(username, password) {
+  const database = openDb();
+  const uname = String(username || '').trim().toLowerCase();
+  const row = database.prepare('SELECT username, password_hash, salt FROM jv_users WHERE username = ?').get(uname);
+  if (!row) return null;
+  const candidate = hashPassword(password, row.salt);
+  const a = Buffer.from(candidate, 'hex');
+  const b = Buffer.from(row.password_hash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return { username: row.username };
+}
+
+function listJvUsers() {
+  const database = openDb();
+  return database.prepare('SELECT username, created_at AS createdAt FROM jv_users ORDER BY username ASC').all();
+}
+
+function upsertJvUser(username, password) {
+  const database = openDb();
+  createOrUpdateJvUserInternal(database, username, password);
+  return listJvUsers();
+}
+
+function deleteJvUser(username) {
+  const database = openDb();
+  const uname = String(username || '').trim().toLowerCase();
+  const cnt = database.prepare('SELECT COUNT(*) AS c FROM jv_users').get().c;
+  if (cnt <= 1) throw new Error('Cannot delete the last JV admin account');
+  database.prepare('DELETE FROM jv_users WHERE username = ?').run(uname);
+  return listJvUsers();
 }
 
 function seedJvFromExcel(database) {
@@ -782,4 +849,8 @@ module.exports = {
   getAdminPin,
   getJvData,
   saveJvData,
+  verifyJvLogin,
+  listJvUsers,
+  upsertJvUser,
+  deleteJvUser,
 };

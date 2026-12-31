@@ -6,6 +6,8 @@
 
   let state = null;
   let jvData = null;
+  let jvToken = sessionStorage.getItem('boxsched_jv_token') || '';
+  let jvUsername = sessionStorage.getItem('boxsched_jv_user') || '';
   let activeJvSheet = 'awarded'; // 'awarded' | 'estimated'
   let jvStatusFilter = 'all';
   let jvSaveTimer = null;
@@ -14,6 +16,23 @@
   let statusFilter = 'all';
   let activeView = 'gantt'; // 'gantt' | 'calendar' | 'jv'
   const expandedEquipBoxIds = new Set();
+
+  // Custom inline SVG icons (zero Unicode emojis)
+  const IC = {
+    eye: '<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    unlock: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
+    lock: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    foreman: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M4 15v-3a6 6 0 0 1 6-6h0"/><path d="M14 6h0a6 6 0 0 1 6 6v3"/></svg>',
+    tech: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    equip: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+    folder: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    folderOpen: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>',
+    user: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    sow: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
+    download: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    users: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    logout: '<svg class="ic ic-xs" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+  };
   let activeSowBoxId = null;
   let activeEditBoxId = null;
   let dragPayload = null;
@@ -256,12 +275,16 @@
   function applyModeUI() {
     document.body.classList.toggle('guest-mode', isGuestMode);
     $('#guest-banner').classList.toggle('hidden', !isGuestMode);
-    $('#btn-mode-toggle').textContent = isGuestMode ? '🔓 Admin Edit' : '👁 Guest View';
+    $('#btn-mode-toggle').innerHTML = isGuestMode ? `${IC.unlock} Admin Edit` : `${IC.eye} Guest View`;
     setSyncStatus(isGuestMode ? 'Live Guest View' : 'Synced');
 
     // Never allow Guest Mode to view private JV Tracker data
     if (isGuestMode) {
       jvData = null;
+      jvToken = '';
+      jvUsername = '';
+      sessionStorage.removeItem('boxsched_jv_token');
+      sessionStorage.removeItem('boxsched_jv_user');
       if (activeView === 'jv') {
         activeView = 'gantt';
         $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'gantt'));
@@ -342,7 +365,7 @@
         .filter((s) => activeDockTab === 'crew' || s.role === activeDockTab)
         .map((s) => {
           const linkedEq = getEquipForStaff(s.id);
-          const eqNote = linkedEq.length ? `🚜 ${linkedEq.length} equip` : '';
+          const eqNote = linkedEq.length ? `${linkedEq.length} equip` : '';
           return {
             id: s.id,
             type: s.role,
@@ -385,7 +408,7 @@
           id: e.id,
           type: 'equipment',
           name: e.name,
-          sub: [e.tag, e.category, owner ? `👤 ${owner.name}` : ''].filter(Boolean).join(' • '),
+          sub: [e.tag, e.category, owner ? owner.name : ''].filter(Boolean).join(' • '),
           boxes: equipMap.get(e.id) || [],
         };
       };
@@ -434,7 +457,7 @@
                  title="Click to open/close folder, drag equipment here to add to folder, or drag folder onto a job row">
               <div class="equip-folder-left">
                 <span class="equip-folder-chevron">${isOpen ? '▾' : '▸'}</span>
-                <span>${isOpen ? '📂' : '📁'}</span>
+                <span>${isOpen ? IC.folderOpen : IC.folder}</span>
                 <span class="equip-folder-name">${esc(g.name)}</span>
               </div>
               <div class="equip-folder-right">
@@ -503,7 +526,7 @@
     const pSel = $('#multi-target-person');
     const prevPerson = pSel.value;
     pSel.innerHTML = `<option value="">Assign to Person (optional)</option>` +
-      state.staff.map((s) => `<option value="${esc(s.id)}">👤 ${esc(s.name)} (${s.role === 'foreman' ? 'Foreman' : 'Tech'})</option>`).join('');
+      state.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${s.role === 'foreman' ? 'Foreman' : 'Tech'})</option>`).join('');
     if (prevPerson) pSel.value = prevPerson;
   }
 
@@ -590,23 +613,69 @@
 
   async function loadJvData() {
     if (isGuestMode || !state) return;
+    if (!jvToken) {
+      openJvLoginModal();
+      return;
+    }
     const wrap = $('#jv-wrapper');
     wrap.innerHTML = `<div class="text-muted" style="padding:20px;">Loading private JV Tracker...</div>`;
     try {
       const res = await fetch('/api/jv', {
-        headers: { 'X-Admin-Pin': state.settings?.adminPin || '1234' },
+        headers: { 'X-JV-Token': jvToken },
         cache: 'no-store',
       });
-      if (!res.ok) throw new Error('Admin access required');
+      if (res.status === 401) {
+        jvToken = '';
+        jvUsername = '';
+        sessionStorage.removeItem('boxsched_jv_token');
+        sessionStorage.removeItem('boxsched_jv_user');
+        openJvLoginModal();
+        return;
+      }
+      if (!res.ok) throw new Error('JV access denied');
       jvData = await res.json();
+      if (jvData.currentUser) jvUsername = jvData.currentUser;
       renderJvTracker();
     } catch (err) {
       wrap.innerHTML = `<div class="error-text" style="padding:20px;">Unable to load JV Tracker: ${esc(err.message)}</div>`;
     }
   }
 
+  function openJvLoginModal() {
+    $('#jv-login-error').classList.add('hidden');
+    $('#jv-login-user').value = jvUsername || 'admin';
+    $('#jv-login-pass').value = '';
+    $('#modal-jv-login').classList.remove('hidden');
+    setTimeout(() => $('#jv-login-pass').focus(), 50);
+  }
+
+  async function openJvUsersModal() {
+    if (!jvToken) return openJvLoginModal();
+    try {
+      const res = await fetch('/api/jv/users', { headers: { 'X-JV-Token': jvToken } });
+      if (!res.ok) return openJvLoginModal();
+      const data = await res.json();
+      renderJvUsersList(data.users || [], data.currentUser || jvUsername);
+      $('#modal-jv-users').classList.remove('hidden');
+    } catch {
+      showToast('Failed to load JV users');
+    }
+  }
+
+  function renderJvUsersList(users, current) {
+    $('#jv-users-list').innerHTML = users.map((u) => `
+      <div class="manage-row">
+        <div>
+          <strong>${esc(u.username)}</strong>
+          ${u.username === current ? `<span class="mini-pill ok">Signed in</span>` : ''}
+        </div>
+        <button type="button" class="btn btn-danger-outline btn-xs" data-jv-del-user="${esc(u.username)}">Remove</button>
+      </div>
+    `).join('');
+  }
+
   function scheduleJvSave() {
-    if (isGuestMode || !jvData) return;
+    if (isGuestMode || !jvData || !jvToken) return;
     setSyncStatus('Saving JV...', true);
     clearTimeout(jvSaveTimer);
     jvSaveTimer = setTimeout(async () => {
@@ -615,10 +684,14 @@
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            'X-Admin-Pin': state.settings?.adminPin || '1234',
+            'X-JV-Token': jvToken,
           },
           body: JSON.stringify(jvData),
         });
+        if (res.status === 401) {
+          openJvLoginModal();
+          return;
+        }
         if (!res.ok) throw new Error('Save failed');
         setSyncStatus('Saved');
       } catch (err) {
@@ -661,7 +734,7 @@
     const topBarHtml = `
       <div class="jv-topbar">
         <div class="jv-topbar-left">
-          <span class="jv-private-badge">🔒 Admin Only — Private Financial Tracker</span>
+          <span class="jv-private-badge">${IC.lock} Private JV Tracker (${esc(jvUsername || 'admin')})</span>
           <div class="jv-subtabs">
             <button type="button" class="jv-subtab ${activeJvSheet === 'awarded' ? 'active' : ''}" data-jv-sheet="awarded">JV Awarded Projects (${jvData.awarded.length})</button>
             <button type="button" class="jv-subtab ${activeJvSheet === 'estimated' ? 'active' : ''}" data-jv-sheet="estimated">JV Estimated Projects (${jvData.estimated.length})</button>
@@ -675,7 +748,9 @@
         </div>
         <div class="jv-topbar-right">
           <button type="button" id="btn-jv-add-row" class="btn btn-primary btn-xs">+ Add Row</button>
-          <button type="button" id="btn-jv-export-csv" class="btn btn-outline btn-xs">⬇ Export CSV</button>
+          <button type="button" id="btn-jv-export-csv" class="btn btn-outline btn-xs">${IC.download} Export CSV</button>
+          <button type="button" id="btn-jv-manage-users" class="btn btn-outline btn-xs">${IC.users} Accounts</button>
+          <button type="button" id="btn-jv-logout" class="btn btn-danger-outline btn-xs">${IC.logout} Sign Out</button>
         </div>
       </div>
 
@@ -875,13 +950,13 @@
       const foremenChips = box.foremen.map((id) => {
         const p = getStaffById(id);
         if (!p) return '';
-        return `<span class="chip chip-foreman" draggable="${!isGuestMode}" data-drag-type="foreman" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">⛑ ${esc(p.name)}<button class="chip-remove" data-unassign="foreman" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
+        return `<span class="chip chip-foreman" draggable="${!isGuestMode}" data-drag-type="foreman" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">${IC.foreman} ${esc(p.name)}<button class="chip-remove" data-unassign="foreman" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
       }).join('');
 
       const techChips = box.technicians.map((id) => {
         const p = getStaffById(id);
         if (!p) return '';
-        return `<span class="chip chip-technician" draggable="${!isGuestMode}" data-drag-type="technician" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">🔧 ${esc(p.name)}<button class="chip-remove" data-unassign="technician" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
+        return `<span class="chip chip-technician" draggable="${!isGuestMode}" data-drag-type="technician" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">${IC.tech} ${esc(p.name)}<button class="chip-remove" data-unassign="technician" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
       }).join('');
 
       const showAllEq = expandedEquipBoxIds.has(box.id);
@@ -892,8 +967,8 @@
         if (!e) return '';
         const staffId = (box.equipmentAssignees && box.equipmentAssignees[id]) || e.assignedStaffId || '';
         const person = staffId ? getStaffById(staffId) : null;
-        const personBadge = `<span class="person-tag" data-cycle-eq-person="${esc(box.id)}" data-eq-id="${esc(id)}" title="${isGuestMode ? '' : 'Click to assign/change person for this equipment on this job'}">👤 ${esc(person ? person.name : 'Assign')}</span>`;
-        return `<span class="chip chip-equipment" draggable="${!isGuestMode}" data-drag-type="equipment" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">🚜 ${esc(e.name)} ${personBadge}<button class="chip-remove" data-unassign="equipment" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
+        const personBadge = `<span class="person-tag" data-cycle-eq-person="${esc(box.id)}" data-eq-id="${esc(id)}" title="${isGuestMode ? '' : 'Click to assign/change person for this equipment on this job'}">${IC.user} ${esc(person ? person.name : 'Assign')}</span>`;
+        return `<span class="chip chip-equipment" draggable="${!isGuestMode}" data-drag-type="equipment" data-drag-id="${esc(id)}" data-from-box="${esc(box.id)}">${IC.equip} ${esc(e.name)} ${personBadge}<button class="chip-remove" data-unassign="equipment" data-box="${esc(box.id)}" data-id="${esc(id)}">&times;</button></span>`;
       }).join('') + (hiddenEqCount > 0
         ? `<button type="button" class="equip-more-btn" data-toggle-equip-expand="${esc(box.id)}">+${hiddenEqCount} more</button>`
         : (showAllEq && box.equipment.length > 3 ? `<button type="button" class="equip-more-btn" data-toggle-equip-expand="${esc(box.id)}">Show less</button>` : ''));
@@ -1015,7 +1090,7 @@
           <td class="col-equip"><div class="chip-group">${equipChips || `<span class="text-muted">—</span>`}</div></td>
           <td class="col-sow">
             <div class="sow-cell-stack">
-              <button class="btn btn-outline btn-xs" data-open-sow="${esc(box.id)}">📋 ${isGuestMode ? 'View' : 'SOW'}${hasActivities ? ` (${activities.length})` : ''}</button>
+              <button class="btn btn-outline btn-xs" data-open-sow="${esc(box.id)}">${IC.sow} ${isGuestMode ? 'View' : 'SOW'}${hasActivities ? ` (${activities.length})` : ''}</button>
               ${reqPill}
             </div>
           </td>
@@ -1278,7 +1353,7 @@
       state.staff.filter((s) => s.role === 'technician').map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     const groupOpts = (state.equipmentGroups || []).length
       ? `<optgroup label="Equipment Groups (Kits)">` +
-        state.equipmentGroups.map((g) => `<option value="group:${esc(g.id)}">📦 ${esc(g.name)} (${(g.equipmentIds || []).length} items)</option>`).join('') +
+        state.equipmentGroups.map((g) => `<option value="group:${esc(g.id)}">[Group] ${esc(g.name)} (${(g.equipmentIds || []).length} items)</option>`).join('') +
         `</optgroup>`
       : '';
     const eqOpts = `<optgroup label="Individual Equipment">` +
@@ -1288,12 +1363,12 @@
 
     const preview = $('#box-modal-assigned-preview');
     const chips = [
-      ...box.foremen.map((id) => ({ type: 'foreman', id, label: `⛑ ${getStaffById(id)?.name || id}`, cls: 'chip-foreman' })),
-      ...box.technicians.map((id) => ({ type: 'technician', id, label: `🔧 ${getStaffById(id)?.name || id}`, cls: 'chip-technician' })),
-      ...box.equipment.map((id) => ({ type: 'equipment', id, label: `🚜 ${getEquipById(id)?.name || id}`, cls: 'chip-equipment' })),
+      ...box.foremen.map((id) => ({ type: 'foreman', id, icon: IC.foreman, label: getStaffById(id)?.name || id, cls: 'chip-foreman' })),
+      ...box.technicians.map((id) => ({ type: 'technician', id, icon: IC.tech, label: getStaffById(id)?.name || id, cls: 'chip-technician' })),
+      ...box.equipment.map((id) => ({ type: 'equipment', id, icon: IC.equip, label: getEquipById(id)?.name || id, cls: 'chip-equipment' })),
     ];
     preview.innerHTML = chips.length
-      ? chips.map((c) => `<span class="chip ${c.cls}">${esc(c.label)}<button type="button" class="chip-remove" data-modal-unassign="${c.type}" data-id="${esc(c.id)}">&times;</button></span>`).join('')
+      ? chips.map((c) => `<span class="chip ${c.cls}">${c.icon} ${esc(c.label)}<button type="button" class="chip-remove" data-modal-unassign="${c.type}" data-id="${esc(c.id)}">&times;</button></span>`).join('')
       : `<span class="text-muted">No crew or equipment assigned yet.</span>`;
   }
 
@@ -1449,7 +1524,7 @@
 
     const prevGroupVal = $('#new-equip-group').value;
     $('#new-equip-group').innerHTML = `<option value="">Add to Group (optional)</option>` +
-      (state.equipmentGroups || []).map((g) => `<option value="${esc(g.id)}">📦 ${esc(g.name)}</option>`).join('');
+      (state.equipmentGroups || []).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
     if (prevGroupVal) $('#new-equip-group').value = prevGroupVal;
 
     $('#manage-staff-list').innerHTML = state.staff.length
@@ -1460,7 +1535,7 @@
               <div>
                 <strong>${esc(s.name)}</strong>
                 <span class="mini-pill">${esc(s.role)}</span>
-                ${eqCount ? `<span class="mini-pill ok">🚜 ${eqCount} equip</span>` : ''}
+                ${eqCount ? `<span class="mini-pill ok">${IC.equip} ${eqCount} equip</span>` : ''}
                 <span class="text-muted">${esc([s.skills, s.phone].filter(Boolean).join(' • '))}</span>
               </div>
               <button class="btn btn-danger-outline btn-xs" data-delete-staff="${esc(s.id)}">Remove</button>
@@ -1478,7 +1553,7 @@
     $('#manage-equip-list').innerHTML = filteredEquip.length
       ? filteredEquip.map((e) => {
           const memberGroups = (state.equipmentGroups || []).filter((g) => (g.equipmentIds || []).includes(e.id));
-          const groupBadges = memberGroups.map((g) => `<span class="mini-pill" style="background:#eef2ff;color:#4338ca;">📦 ${esc(g.name)}</span>`).join(' ');
+          const groupBadges = memberGroups.map((g) => `<span class="mini-pill" style="background:#eef2ff;color:#4338ca;">${IC.folder} ${esc(g.name)}</span>`).join(' ');
           return `
             <div class="manage-row">
               <div>
@@ -1510,14 +1585,14 @@
           return `
             <div class="manage-row">
               <div>
-                <strong>📦 ${esc(g.name)}</strong>
+                <strong>${IC.folder} ${esc(g.name)}</strong>
                 <span class="mini-pill">${validCount} items</span>
                 <div class="text-muted">${esc(previewNames || 'No items')}${extraTxt} ${g.notes ? `• ${esc(g.notes)}` : ''}</div>
               </div>
               <div class="manage-row-actions">
                 <select class="inline-person-select" data-group-assign-person="${esc(g.id)}" title="Assign all items in this group to a person">
                   <option value="">Assign group to person...</option>
-                  ${state.staff.map((s) => `<option value="${esc(s.id)}">👤 ${esc(s.name)}</option>`).join('')}
+                  ${state.staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
                 </select>
                 <button type="button" class="btn btn-outline btn-xs" data-edit-group="${esc(g.id)}">Edit</button>
                 <button type="button" class="btn btn-danger-outline btn-xs" data-delete-group="${esc(g.id)}">Remove</button>
@@ -1649,7 +1724,7 @@
               return `
                 <label class="group-check-pill">
                   <input type="checkbox" name="edit-eq-grp" value="${esc(g.id)}" ${checked ? 'checked' : ''} />
-                  <span>📦 ${esc(g.name)}</span>
+                  <span>${IC.folder} ${esc(g.name)}</span>
                 </label>
               `;
             }).join('');
@@ -1726,6 +1801,43 @@
 
       if (e.target.closest('#btn-jv-export-csv')) {
         exportJvCsv();
+        return;
+      }
+
+      if (e.target.closest('#btn-jv-manage-users')) {
+        openJvUsersModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-jv-logout')) {
+        const tok = jvToken;
+        jvToken = '';
+        jvUsername = '';
+        jvData = null;
+        sessionStorage.removeItem('boxsched_jv_token');
+        sessionStorage.removeItem('boxsched_jv_user');
+        if (tok) fetch('/api/jv/logout', { method: 'POST', headers: { 'X-JV-Token': tok } }).catch(() => {});
+        activeView = 'gantt';
+        $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'gantt'));
+        renderScheduleView();
+        showToast('Signed out of JV Tracker');
+        return;
+      }
+
+      const jvDelUser = e.target.closest('[data-jv-del-user]')?.dataset.jvDelUser;
+      if (jvDelUser && jvToken) {
+        if (!confirm(`Delete JV admin account "${jvDelUser}"?`)) return;
+        fetch('/api/jv/users', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', 'X-JV-Token': jvToken },
+          body: JSON.stringify({ username: jvDelUser }),
+        })
+          .then((r) => r.json())
+          .then((res) => {
+            if (res.error) return showToast(res.error);
+            renderJvUsersList(res.users || [], jvUsername);
+            showToast(`Removed user "${jvDelUser}"`);
+          });
         return;
       }
 
@@ -2146,10 +2258,68 @@
     // View switcher
     $$('.view-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        activeView = btn.dataset.view;
+        const targetView = btn.dataset.view;
+        if (targetView === 'jv') {
+          if (isGuestMode) return;
+          if (!jvToken) {
+            openJvLoginModal();
+            return;
+          }
+        }
+        activeView = targetView;
         $$('.view-btn').forEach((b) => b.classList.toggle('active', b === btn));
         renderScheduleView();
       });
+    });
+
+    // JV Tracker Login & User Management forms
+    $('#form-jv-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#jv-login-error').classList.add('hidden');
+      const username = $('#jv-login-user').value.trim();
+      const password = $('#jv-login-pass').value;
+      try {
+        const res = await fetch('/api/jv/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.token) {
+          $('#jv-login-error').textContent = data.error || 'Invalid username or password.';
+          $('#jv-login-error').classList.remove('hidden');
+          return;
+        }
+        jvToken = data.token;
+        jvUsername = data.username;
+        sessionStorage.setItem('boxsched_jv_token', jvToken);
+        sessionStorage.setItem('boxsched_jv_user', jvUsername);
+        $('#modal-jv-login').classList.add('hidden');
+        activeView = 'jv';
+        $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'jv'));
+        renderScheduleView();
+        showToast(`Signed in to JV Tracker as ${jvUsername}`);
+      } catch {
+        $('#jv-login-error').textContent = 'Login failed. Check server connection.';
+        $('#jv-login-error').classList.remove('hidden');
+      }
+    });
+
+    $('#form-jv-user').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!jvToken) return;
+      const username = $('#jv-new-username').value.trim();
+      const password = $('#jv-new-password').value;
+      const res = await fetch('/api/jv/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-JV-Token': jvToken },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Failed to save user');
+      e.target.reset();
+      renderJvUsersList(data.users || [], jvUsername);
+      showToast(`Saved JV account "${username}"`);
     });
 
     // Date navigation
