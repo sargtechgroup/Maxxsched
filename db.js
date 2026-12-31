@@ -214,9 +214,12 @@ function openDb() {
     }
   }
   db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA busy_timeout = 5000;');
   db.exec('PRAGMA foreign_keys = ON;');
   // Use single-file DELETE journal mode so boxsched.db is always self-contained (safe for git & Azure /home)
-  db.exec('PRAGMA journal_mode = DELETE;');
+  try {
+    db.exec('PRAGMA journal_mode = DELETE;');
+  } catch { /* ignore if another connection holds WAL lock temporarily */ }
   initSchema(db);
   seedIfEmpty(db);
   return db;
