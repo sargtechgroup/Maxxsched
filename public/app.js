@@ -1,13 +1,13 @@
 (() => {
   'use strict';
 
-  const params = new URLSearchParams(window.location.search);
-  let isGuestMode = params.get('mode') === 'guest' || params.get('guest') === '1';
-
   let state = null;
   let jvData = null;
   let jvToken = sessionStorage.getItem('boxsched_jv_token') || '';
   let jvUsername = sessionStorage.getItem('boxsched_jv_user') || '';
+  // Everyone starts in Read-Only Viewer mode unless signed in as Admin
+  let isGuestMode = !jvToken;
+  let pendingLoginView = null;
   let activeJvSheet = 'awarded'; // 'awarded' | 'estimated'
   let jvStatusFilter = 'all';
   let jvSaveTimer = null;
@@ -112,9 +112,20 @@
 
   // API & Persistence
   async function loadState() {
-    const res = await fetch('/api/state', { cache: 'no-store' });
+    const headers = jvToken ? { 'X-Admin-Token': jvToken } : {};
+    const res = await fetch('/api/state', { cache: 'no-store', headers });
     if (!res.ok) throw new Error('Failed to load schedule');
     state = await res.json();
+
+    // Verify server agrees our Admin session token is still valid (e.g. after server restart)
+    if (jvToken && !state.auth?.authenticated) {
+      jvToken = '';
+      jvUsername = '';
+      sessionStorage.removeItem('boxsched_jv_token');
+      sessionStorage.removeItem('boxsched_jv_user');
+    }
+    isGuestMode = !jvToken;
+
     if (!hasInitializedDateWindow && state.boxes) {
       const dated = state.boxes
         .map((b) => parseISO(b.startDate))
@@ -130,14 +141,14 @@
   }
 
   function scheduleSave() {
-    if (isGuestMode) return;
+    if (isGuestMode || !jvToken) return;
     setSyncStatus('Saving...', true);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveStateNow, 180);
   }
 
   async function saveStateNow() {
-    if (isGuestMode || !state) return;
+    if (isGuestMode || !state || !jvToken) return;
     try {
       const payload = {
         settings: state.settings,
@@ -148,9 +159,16 @@
       };
       const res = await fetch('/api/state', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': jvToken,
+        },
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) {
+        signOutAdmin('Admin session expired — please sign in again');
+        return;
+      }
       if (!res.ok) throw new Error('Save failed');
       const data = await res.json();
       lastLocalSaveAt = data.updatedAt;
@@ -161,6 +179,23 @@
       setSyncStatus('Save error', true);
       showToast('Failed to save changes to server');
     }
+  }
+
+  function signOutAdmin(toastMsg = 'Signed out — Read-Only Viewer mode') {
+    const tok = jvToken;
+    jvToken = '';
+    jvUsername = '';
+    jvData = null;
+    isGuestMode = true;
+    sessionStorage.removeItem('boxsched_jv_token');
+    sessionStorage.removeItem('boxsched_jv_user');
+    if (tok) fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Admin-Token': tok } }).catch(() => {});
+    if (activeView === 'jv') {
+      activeView = 'gantt';
+      $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'gantt'));
+    }
+    renderAll();
+    showToast(toastMsg);
   }
 
   function connectLiveEvents() {
@@ -275,21 +310,17 @@
   function applyModeUI() {
     document.body.classList.toggle('guest-mode', isGuestMode);
     $('#guest-banner').classList.toggle('hidden', !isGuestMode);
-    $('#btn-mode-toggle').innerHTML = isGuestMode ? `${IC.unlock} Admin Edit` : `${IC.eye} Guest View`;
-    setSyncStatus(isGuestMode ? 'Live Guest View' : 'Synced');
-
-    // Never allow Guest Mode to view private JV Tracker data
+    const modeBtn = $('#btn-mode-toggle');
     if (isGuestMode) {
-      jvData = null;
-      jvToken = '';
-      jvUsername = '';
-      sessionStorage.removeItem('boxsched_jv_token');
-      sessionStorage.removeItem('boxsched_jv_user');
-      if (activeView === 'jv') {
-        activeView = 'gantt';
-        $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'gantt'));
-      }
+      modeBtn.className = 'btn btn-primary';
+      modeBtn.innerHTML = `${IC.lock} Admin Login`;
+      modeBtn.title = 'Sign in as Admin to edit schedule';
+    } else {
+      modeBtn.className = 'btn btn-outline';
+      modeBtn.innerHTML = `${IC.logout} Sign Out (${esc(jvUsername || 'admin')})`;
+      modeBtn.title = 'Sign out and return to Read-Only mode';
     }
+    setSyncStatus(isGuestMode ? 'Read-Only Live View' : `Admin: ${jvUsername || 'admin'}`);
   }
 
   function renderAll() {
@@ -1626,13 +1657,12 @@
 
   function openShareModal() {
     const base = `${window.location.origin}${window.location.pathname}`;
-    $('#guest-url-input').value = `${base}?mode=guest`;
+    $('#guest-url-input').value = base;
     const lanUrls = state.serverInfo?.networkUrls || [];
     $('#lan-urls-container').innerHTML = lanUrls.length
-      ? `<strong>Office / Local Network Guest Link:</strong><br/><code>${esc(lanUrls[0])}/?mode=guest</code>`
+      ? `<strong>Office / Local Network Link (opens Read-Only):</strong><br/><code>${esc(lanUrls[0])}</code>`
       : '';
-    $('#setting-company-name').value = state.settings?.companyName || 'BoxSched Dispatch';
-    $('#setting-admin-pin').value = state.settings?.adminPin || '1234';
+    $('#setting-company-name').value = state.settings?.companyName || 'Tracking Operations Scheduler';
     $('#modal-share').classList.remove('hidden');
   }
 
@@ -1810,17 +1840,7 @@
       }
 
       if (e.target.closest('#btn-jv-logout')) {
-        const tok = jvToken;
-        jvToken = '';
-        jvUsername = '';
-        jvData = null;
-        sessionStorage.removeItem('boxsched_jv_token');
-        sessionStorage.removeItem('boxsched_jv_user');
-        if (tok) fetch('/api/jv/logout', { method: 'POST', headers: { 'X-JV-Token': tok } }).catch(() => {});
-        activeView = 'gantt';
-        $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'gantt'));
-        renderScheduleView();
-        showToast('Signed out of JV Tracker');
+        signOutAdmin('Signed out of Admin mode');
         return;
       }
 
@@ -2272,14 +2292,14 @@
       });
     });
 
-    // JV Tracker Login & User Management forms
+    // Admin Login & User Management forms
     $('#form-jv-login').addEventListener('submit', async (e) => {
       e.preventDefault();
       $('#jv-login-error').classList.add('hidden');
       const username = $('#jv-login-user').value.trim();
       const password = $('#jv-login-pass').value;
       try {
-        const res = await fetch('/api/jv/login', {
+        const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password }),
@@ -2292,13 +2312,17 @@
         }
         jvToken = data.token;
         jvUsername = data.username;
+        isGuestMode = false;
         sessionStorage.setItem('boxsched_jv_token', jvToken);
         sessionStorage.setItem('boxsched_jv_user', jvUsername);
         $('#modal-jv-login').classList.add('hidden');
-        activeView = 'jv';
-        $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'jv'));
-        renderScheduleView();
-        showToast(`Signed in to JV Tracker as ${jvUsername}`);
+        if (pendingLoginView) {
+          activeView = pendingLoginView;
+          pendingLoginView = null;
+          $$('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === activeView));
+        }
+        renderAll();
+        showToast(`Signed in as Admin (${jvUsername})`);
       } catch {
         $('#jv-login-error').textContent = 'Login failed. Check server connection.';
         $('#jv-login-error').classList.remove('hidden');
@@ -2429,30 +2453,14 @@
     // Topbar buttons
     $('#btn-mode-toggle').addEventListener('click', () => {
       if (isGuestMode) {
-        $('#pin-input').value = '';
-        $('#pin-error').classList.add('hidden');
-        $('#modal-pin').classList.remove('hidden');
-        setTimeout(() => $('#pin-input').focus(), 50);
+        pendingLoginView = null;
+        openJvLoginModal();
       } else {
-        isGuestMode = true;
-        renderAll();
-        showToast('Switched to Guest Viewer (Read-Only)');
+        signOutAdmin('Signed out — Read-Only Viewer mode');
       }
     });
 
-    $('#form-pin').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const entered = $('#pin-input').value.trim();
-      const expected = state.settings?.adminPin || '1234';
-      if (entered === expected) {
-        isGuestMode = false;
-        $('#modal-pin').classList.add('hidden');
-        renderAll();
-        showToast('Admin Edit Mode unlocked');
-      } else {
-        $('#pin-error').classList.remove('hidden');
-      }
-    });
+    $('#btn-admin-accounts').addEventListener('click', openJvUsersModal);
 
     $('#btn-share-guest').addEventListener('click', openShareModal);
     $('#btn-manage-resources').addEventListener('click', () => openResourcesModal('staff'));
@@ -2955,8 +2963,7 @@
     });
 
     $('#btn-save-settings').addEventListener('click', () => {
-      state.settings.companyName = $('#setting-company-name').value.trim() || 'BoxSched Dispatch';
-      state.settings.adminPin = $('#setting-admin-pin').value.trim() || '1234';
+      state.settings.companyName = $('#setting-company-name').value.trim() || 'Tracking Operations Scheduler';
       renderAll();
       scheduleSave();
       showToast('Settings saved');
@@ -2993,7 +3000,10 @@
 
     $('#btn-reset-demo').addEventListener('click', async () => {
       if (!confirm('Reset the SQLite database back to the imported Excel schedule (Tracking Operations Scheduler.xlsx)?')) return;
-      const res = await fetch('/api/reset', { method: 'POST' });
+      const res = await fetch('/api/reset', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': jvToken },
+      });
       if (res.ok) {
         await loadState();
         $('#modal-share').classList.add('hidden');

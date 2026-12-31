@@ -12,8 +12,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const jvSessions = new Map();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-function getJvSession(req) {
-  const token = String(req.headers['x-jv-token'] || '').trim();
+function getAdminSession(req) {
+  const token = String(req.headers['x-admin-token'] || req.headers['x-jv-token'] || '').trim();
   if (!token) return null;
   const sess = jvSessions.get(token);
   if (!sess) return null;
@@ -89,8 +89,13 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/state' && req.method === 'GET') {
     try {
       const state = db.getFullState();
+      // Never expose adminPin or sensitive fields in public state
+      const publicSettings = { companyName: state.settings?.companyName || 'Tracking Operations Scheduler' };
+      const sess = getAdminSession(req);
       return sendJson(res, 200, {
         ...state,
+        settings: publicSettings,
+        auth: sess ? { authenticated: true, username: sess.username } : { authenticated: false },
         serverInfo: {
           port: PORT,
           dbPath: db.DB_PATH,
@@ -103,6 +108,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/state' && req.method === 'PUT') {
+    const sess = getAdminSession(req);
+    if (!sess) {
+      return sendJson(res, 401, { error: 'Admin login required to edit schedule' });
+    }
     try {
       const raw = await readBody(req);
       const parsed = JSON.parse(raw);
@@ -132,6 +141,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/reset' && req.method === 'POST') {
+    const sess = getAdminSession(req);
+    if (!sess) {
+      return sendJson(res, 401, { error: 'Admin login required' });
+    }
     try {
       const state = db.resetToExcelData();
       broadcastUpdate(state.updatedAt);
@@ -141,8 +154,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Private JV Tracker Login / Session endpoints
-  if (pathname === '/api/jv/login' && req.method === 'POST') {
+  // Admin Login / Logout / Session endpoints (protects both Schedule Editing & Private JV Tracker)
+  if ((pathname === '/api/auth/login' || pathname === '/api/jv/login') && req.method === 'POST') {
     try {
       const { username, password } = JSON.parse(await readBody(req));
       const user = db.verifyJvLogin(username, password);
@@ -157,15 +170,15 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  if (pathname === '/api/jv/logout' && req.method === 'POST') {
-    const token = String(req.headers['x-jv-token'] || '').trim();
+  if ((pathname === '/api/auth/logout' || pathname === '/api/jv/logout') && req.method === 'POST') {
+    const token = String(req.headers['x-admin-token'] || req.headers['x-jv-token'] || '').trim();
     if (token) jvSessions.delete(token);
     return sendJson(res, 200, { ok: true });
   }
 
   if (pathname === '/api/jv/users') {
-    const sess = getJvSession(req);
-    if (!sess) return sendJson(res, 401, { error: 'JV login required' });
+    const sess = getAdminSession(req);
+    if (!sess) return sendJson(res, 401, { error: 'Admin login required' });
     if (req.method === 'GET') {
       return sendJson(res, 200, { users: db.listJvUsers(), currentUser: sess.username });
     }
@@ -192,11 +205,11 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Private Admin-Only JV Tracker data endpoints (requires active JV login token)
+  // Private Admin-Only JV Tracker data endpoints (requires active Admin login token)
   if (pathname === '/api/jv') {
-    const sess = getJvSession(req);
+    const sess = getAdminSession(req);
     if (!sess) {
-      return sendJson(res, 401, { error: 'JV login required' });
+      return sendJson(res, 401, { error: 'Admin login required' });
     }
     if (req.method === 'GET') {
       try {

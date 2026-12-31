@@ -27,14 +27,17 @@
       </div>
 
       <div class="topbar-right">
-        <div id="guest-banner" class="guest-badge hidden">
-          <span class="dot"></span> Guest Viewer (Read-Only)
+        <div id="guest-banner" class="guest-badge">
+          <span class="dot"></span> Read-Only Viewer
         </div>
-        <button id="btn-mode-toggle" class="btn btn-outline" title="Switch between Admin Edit and Guest Viewer">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> Guest View
+        <button id="btn-mode-toggle" class="btn btn-primary" title="Sign in as Admin to edit schedule">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Admin Login
         </button>
-        <button id="btn-share-guest" class="btn btn-outline" title="Share read-only Guest Viewer link">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Guest Link
+        <button id="btn-admin-accounts" class="btn btn-outline admin-only" title="Manage Admin accounts & passwords">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Accounts
+        </button>
+        <button id="btn-share-guest" class="btn btn-outline" title="Share read-only Viewer link">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Share Link
         </button>
         <button id="btn-add-box" class="btn btn-primary admin-only">
           + Add Box
@@ -497,15 +500,9 @@
 
         <div class="admin-only">
           <h4>Board Settings</h4>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label>Company / Board Name</label>
-              <input type="text" id="setting-company-name" />
-            </div>
-            <div class="form-group">
-              <label>Admin Unlock PIN (from Guest View)</label>
-              <input type="text" id="setting-admin-pin" placeholder="1234" />
-            </div>
+          <div class="form-group">
+            <label>Company / Board Name</label>
+            <input type="text" id="setting-company-name" />
           </div>
           <button type="button" id="btn-save-settings" class="btn btn-secondary" style="margin-top:8px;">Save Settings</button>
 
@@ -524,36 +521,15 @@
     </div>
   </div>
 
-  <!-- MODAL: Admin PIN Unlock -->
-  <div id="modal-pin" class="modal-backdrop hidden">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h2>Unlock Admin Edit Mode</h2>
-        <button class="modal-close" data-close="modal-pin">&times;</button>
-      </div>
-      <form id="form-pin" class="modal-body">
-        <p class="text-muted">Enter the Admin PIN to switch out of Guest Viewer mode. (Default: <code>1234</code>)</p>
-        <div class="form-group">
-          <input type="password" id="pin-input" placeholder="Enter PIN" autocomplete="off" required />
-        </div>
-        <div id="pin-error" class="error-text hidden">Incorrect PIN. Try again.</div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close="modal-pin">Cancel</button>
-          <button type="submit" class="btn btn-primary">Unlock</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: JV Tracker Login (Private Admin Authentication) -->
+  <!-- MODAL: Admin Login (Required for Schedule Editing & JV Tracker) -->
   <div id="modal-jv-login" class="modal-backdrop hidden">
     <div class="modal modal-sm">
       <div class="modal-header">
-        <h2><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> JV Tracker Sign In</h2>
+        <h2><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Admin Sign In</h2>
         <button class="modal-close" data-close="modal-jv-login">&times;</button>
       </div>
       <form id="form-jv-login" class="modal-body">
-        <p class="text-muted">Private financial tracker. Sign in with your JV Admin account. (Default: <code>admin</code> / <code>maxx2026</code>)</p>
+        <p class="text-muted">Sign in with an Admin account to edit the schedule, manage crew/equipment, or view the private JV Tracker.</p>
         <div class="form-group">
           <label>Username</label>
           <input type="text" id="jv-login-user" placeholder="admin" autocomplete="username" required />
