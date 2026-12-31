@@ -3618,7 +3618,7 @@
     });
   }
 
-  // Mobile Drawer & PWA Install / Service Worker
+  // Mobile Drawer, Floating Circle Action Button (FAB), & PWA Install / Service Worker
   let deferredInstallPrompt = null;
 
   function closeMobileDock() {
@@ -3626,7 +3626,65 @@
     $('#mobile-dock-backdrop')?.classList.add('hidden');
   }
 
+  function closeMobileFab() {
+    $('#mobile-fab-menu')?.classList.add('hidden');
+    $('#mobile-fab-backdrop')?.classList.add('hidden');
+    $('#btn-mobile-fab')?.classList.remove('is-open');
+  }
+
+  function buildMobileFabMenu() {
+    const menu = $('#mobile-fab-menu');
+    if (!menu) return;
+    const unread = state?.auth?.unreadUpdates || 0;
+    const items = [];
+
+    if (isGuestMode) {
+      items.push(`<button type="button" class="btn btn-primary" data-fab-click="#btn-mode-toggle">${IC.lock} Admin Login</button>`);
+    } else {
+      items.push(`<button type="button" class="btn btn-primary" data-fab-click="#btn-add-box">+ Add Box</button>`);
+      items.push(`<button type="button" class="btn btn-secondary" data-fab-click="#btn-manage-resources">Crew &amp; Equip</button>`);
+      items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-admin-updates">Updates${unread > 0 ? ` (${unread})` : ''}</button>`);
+      items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-admin-accounts">${IC.users} Accounts</button>`);
+    }
+
+    items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-job-request">${IC.sow} Job Needs</button>`);
+    items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-user-checkin">${IC.equip} My Equipment</button>`);
+    items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-share-guest">Share Link</button>`);
+
+    if (deferredInstallPrompt) {
+      items.push(`<button type="button" class="btn btn-outline" data-fab-click="#btn-install-pwa">${IC.download} Install App</button>`);
+    }
+    if (!isGuestMode) {
+      items.push(`<button type="button" class="btn btn-danger-outline" data-fab-click="#btn-mode-toggle">${IC.logout} Sign Out</button>`);
+    }
+
+    menu.innerHTML = items.join('');
+  }
+
+  $('#btn-mobile-fab')?.addEventListener('click', () => {
+    const menu = $('#mobile-fab-menu');
+    const opening = menu.classList.contains('hidden');
+    if (opening) {
+      buildMobileFabMenu();
+      menu.classList.remove('hidden');
+      $('#mobile-fab-backdrop')?.classList.remove('hidden');
+      $('#btn-mobile-fab')?.classList.add('is-open');
+    } else {
+      closeMobileFab();
+    }
+  });
+
+  $('#mobile-fab-backdrop')?.addEventListener('click', closeMobileFab);
+
+  $('#mobile-fab-menu')?.addEventListener('click', (e) => {
+    const targetSel = e.target.closest('[data-fab-click]')?.dataset.fabClick;
+    if (!targetSel) return;
+    closeMobileFab();
+    $(targetSel)?.click();
+  });
+
   $('#btn-mobile-dock')?.addEventListener('click', () => {
+    closeMobileFab();
     const dock = $('#resource-dock');
     const backdrop = $('#mobile-dock-backdrop');
     const opening = !dock.classList.contains('mobile-open');
